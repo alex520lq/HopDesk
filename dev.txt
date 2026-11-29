@@ -1,12 +1,12 @@
 format=2
 channel=dev
-version=0.1.1-dev.4
-tag=v0.1.1-dev.4
+version=0.1.1-dev.5
+tag=v0.1.1-dev.5
 ctrl_proto=8
 xfer_proto=8
-windows_url=https://github.com/alex520lq/HopDesk/releases/download/v0.1.1-dev.4/HopDesk-Windows.zip
-windows_sha256=750e2f402420d13a12e126183b3d080b72dba399ff989ce05eb0f92b78230773
-macos_url=https://github.com/alex520lq/HopDesk/releases/download/v0.1.1-dev.4/HopDesk-macOS.zip
-macos_sha256=cf0c523fc55d1c4e8ab8b3efecf8de6a9cab702de2979e699c792c89c13344b3
-notes_url=https://github.com/alex520lq/HopDesk/releases/tag/v0.1.1-dev.4
-summary=零依赖中英双语支持（简体中文 + English + 跟随系统）：基于 locales/zh-CN.lang 与 locales/en.lang（key=value 纯…
+windows_url=https://github.com/alex520lq/HopDesk/releases/download/v0.1.1-dev.5/HopDesk-Windows.zip
+windows_sha256=0ed2a2e547cd5d8e6a7d8a861670420e223ae49e5b88dbe9466d572bd75cfe81
+macos_url=https://github.com/alex520lq/HopDesk/releases/download/v0.1.1-dev.5/HopDesk-macOS.zip
+macos_sha256=ba69942b878fc53ae14aef8ba8acf3ac6ed1f4dce0a1f537258341f8d85474b9
+notes_url=https://github.com/alex520lq/HopDesk/releases/tag/v0.1.1-dev.5
+summary=主界面代码模块化拆分：将 2,156 行单文件 src/ui/hopdesk_ui.c 按页面与职责拆分为 9 个独立 .c 编译单元（…

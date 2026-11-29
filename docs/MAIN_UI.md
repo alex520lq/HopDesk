@@ -4,7 +4,12 @@
 
 macOS 与 Windows 主窗口共用一套 CUI 1.5.0 页面、组件、布局和交互实现：
 
-- 公共页面与状态：src/ui/hopdesk_ui.c、src/ui/hopdesk_ui.h。
+- 公共页面与状态（独立编译单元）：
+  - `src/ui/hopdesk_ui.h` / `src/ui/ui_internal.h`：对外宿主契约与内部共享状态契约。
+  - `src/ui/hopdesk_ui.c`：主窗口外壳、单一状态所有者（`g_ui`）、导航与帧循环。
+  - `src/ui/ui_common.c`：共享组件（Hover 提示、状态卡、能力标签、权限卡片与即时操作）。
+  - `src/ui/ui_page_overview.c`、`src/ui/ui_page_device.c`、`src/ui/ui_page_transfer.c`：概览、设备、传输三个主页面。
+  - `src/ui/ui_settings_state.c`、`src/ui/ui_settings_general.c`、`src/ui/ui_settings_display.c`、`src/ui/ui_settings_maintenance.c`：设置状态机与各设置子标签页。
 - macOS 适配：src/mac/main_ui.m，负责 Cocoa 窗口生命周期、权限、显示器、音频、配置和日志。
 - Windows 适配：src/win/main_ui.c，负责 Win32 窗口生命周期、显示器、音频、配置和日志。
 - 托盘/菜单栏、权限、键鼠注入、网络、剪贴板、文件传输与音频引擎继续由各平台原生实现。

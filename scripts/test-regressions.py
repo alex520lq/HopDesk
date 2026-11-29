@@ -152,9 +152,22 @@ int main(void) {
 }
 ''',['src/core/xfer_rx_core.c','src/core/xfer_validate.c','src/core/protocol.c','src/core/crc32.c','src/core/session.c'],threads=True)
 
-    # The native hosts share one CUI page tree and model. Platform-specific
-    # files provide only lifecycle, OS integration, and service adapters.
-    ui=(ROOT/'src/ui/hopdesk_ui.c').read_text(encoding='utf-8')
+    # The native hosts share one modular CUI page tree and model (independent
+    # translation units under src/ui/*.c, zero .inc concatenation).
+    ui_dir = ROOT/'src/ui'
+    expected_ui_units = [
+        'hopdesk_ui.c', 'ui_common.c', 'ui_page_overview.c', 'ui_page_device.c',
+        'ui_page_transfer.c', 'ui_settings_state.c', 'ui_settings_general.c',
+        'ui_settings_display.c', 'ui_settings_maintenance.c',
+    ]
+    for unit in expected_ui_units:
+        assert (ui_dir/unit).is_file(), f'Missing modular UI unit: {unit}'
+    assert not list(ui_dir.glob('*.inc')), 'src/ui must use independent .c units, not .inc includes'
+    ui = '\n'.join((ui_dir/unit).read_text(encoding='utf-8') for unit in expected_ui_units)
+    ui_internal = (ui_dir/'ui_internal.h').read_text(encoding='utf-8')
+    assert 'extern hopdesk_ui_state g_ui;' in ui_internal
+    assert 'find "$ROOT/src/ui" -type f -name \'*.c\'' in (ROOT/'scripts/build-mac.sh').read_text(encoding='utf-8')
+    assert "Join-Path $root 'src/ui'" in (ROOT/'scripts/build-win.ps1').read_text(encoding='utf-8')
     ui_header=(ROOT/'src/ui/hopdesk_ui.h').read_text(encoding='utf-8')
     mac_ui=(ROOT/'src/mac/main_ui.m').read_text(encoding='utf-8')
     win_ui=(ROOT/'src/win/main_ui.c').read_text(encoding='utf-8')
@@ -178,12 +191,12 @@ int main(void) {
         assert entry in zh_locale
     for entry in ['nav.overview=Overview', 'nav.device=Devices', 'nav.transfer=Transfers', 'nav.settings=Settings']:
         assert entry in en_locale
-    assert 'cui_nav_item_ex' in ui and 'draw_overview(ui)' in ui
-    assert 'draw_device(ui)' in ui and 'draw_transfer(ui)' in ui and 'draw_settings(ui)' in ui
+    assert 'cui_nav_item_ex' in ui and 'ui_draw_overview(ui)' in ui
+    assert 'ui_draw_device(ui)' in ui and 'ui_draw_transfer(ui)' in ui and 'ui_draw_settings(ui)' in ui
     # Hover help cards replace inline prose clutter and live language switcher is wired on both hosts.
-    assert 'cui_hover_card_begin' in ui and 'draw_help_hint' in ui and 'draw_heading_with_help' in ui
+    assert 'cui_hover_card_begin' in ui and 'ui_draw_help_hint' in ui and 'ui_draw_heading_with_help' in ui
     assert 'void (*apply_lang)(int ui_lang, int persist);' in ui_header
-    assert 's_ops->apply_lang(' in ui and 'CUI_ICON_GLOBE' in ui
+    assert 'g_ui.ops->apply_lang(' in ui and 'CUI_ICON_GLOBE' in ui
     assert 'IPC_LANG' in win_split and 'win_split_set_lang' in win_ui
     assert 'detect_win_system_lang' in win_ui and 'hop_i18n_get_config_lang' in win_ui
     assert 'windows.h' not in (ROOT/'src/core/i18n.c').read_text(encoding='utf-8')
@@ -216,9 +229,9 @@ int main(void) {
     assert 's_force_refresh' not in ui
 
     # Shared task controls remain connected to the native transfer services.
-    assert 's_ops->cancel_task(s_cancel_confirm_task)' in ui
-    assert 's_cancel_confirm_task' in ui and 'T(TRANSFER_BTN_CONFIRM_CANCEL)' in ui
-    assert 's_ops->retry_file(s_model.file_batch, s_selected_file)' in ui
+    assert 'g_ui.ops->cancel_task(g_ui.cancel_confirm_task)' in ui
+    assert 'g_ui.cancel_confirm_task' in ui and 'T(TRANSFER_BTN_CONFIRM_CANCEL)' in ui
+    assert 'g_ui.ops->retry_file(g_ui.model.file_batch, g_ui.selected_file)' in ui
     assert 'T(TRANSFER_BTN_CANCEL)' in ui and 'T(TRANSFER_BTN_RETRY)' in ui
     assert 'T(TRANSFER_BTN_PREV)' in ui and 'T(TRANSFER_BTN_NEXT)' in ui and 'T(TRANSFER_CARD_HISTORY)' in ui
     assert 'transfer.btn.confirm_cancel=确认取消' in zh_locale
@@ -227,7 +240,7 @@ int main(void) {
 
     # Manual disconnect pauses reconnect/listening until explicitly resumed on both platforms.
     assert 'int manually_disconnected;' in ui_header and 'void (*disconnect)(void);' in ui_header
-    assert 's_ops->disconnect()' in ui and 'T(BTN_DISCONNECT)' in ui and 'T(BTN_RESUME_CONNECT)' in ui
+    assert 'g_ui.ops->disconnect()' in ui and 'T(BTN_DISCONNECT)' in ui and 'T(BTN_RESUME_CONNECT)' in ui
     assert 'btn.disconnect=断开连接' in zh_locale and 'btn.resume_connect=恢复连接' in zh_locale
     assert 'status.disconnected_manual=已手动断开' in zh_locale
     assert 'IPC_DISCONNECT' in win_split and 'net_server_set_disconnected' in win_split
@@ -261,7 +274,7 @@ int main(void) {
     # Cross-platform autostart switch and system permission actions.
     win_sys = (ROOT/'src/win/system_integration.c').read_text(encoding='utf-8')
     mac_sys = (ROOT/'src/mac/system_integration.m').read_text(encoding='utf-8')
-    assert 'T(AUTOSTART_SWITCH)' in ui and 's_ops->set_autostart' in ui and 's_ops->permission_action' in ui
+    assert 'T(AUTOSTART_SWITCH)' in ui and 'g_ui.ops->set_autostart' in ui and 'g_ui.ops->permission_action' in ui
     assert 'autostart.switch=开机自动启动 HopDesk' in zh_locale
     assert 'IPC_AUTOSTART' in win_split and 'IPC_PERM_ACTION' in win_split
     assert 'win_autostart_set_enabled' in win_sys and 'win_permission_action' in win_sys
@@ -327,8 +340,8 @@ int main(void) {
     # Font mappings are owned by each host and released after the CUI app dies.
     assert 'cui_font (*load_cjk_font)(cui_ctx *ui)' in ui_header
     assert 'void (*release_cjk_font)(void)' in ui_header
-    assert 's_ops->load_cjk_font(ui)' in ui
-    assert 's_ops->release_cjk_font()' in ui
+    assert 'g_ui.ops->load_cjk_font(ui)' in ui
+    assert 'g_ui.ops->release_cjk_font()' in ui
     assert 'cui_font_load_memory(ui' in mac_ui and 'cui_font_load_memory(ui' in win_ui
 
     assert 'third_party/cui' in (ROOT/'.gitmodules').read_text(encoding='utf-8')
@@ -1686,7 +1699,7 @@ int main(void){
         assert 'hop_xfer_sender_get_terminal_decision' not in thread and 'completion_path' in flow_core
 
     # Shared CUI task selection is keyed by Task ID, not row position.
-    ui=(ROOT/'src/ui/hopdesk_ui.c').read_text(encoding='utf-8')
+    transfer_ui=(ROOT/'src/ui/ui_page_transfer.c').read_text(encoding='utf-8')
     common=r"""
 #include "xfer_task.h"
 #include "i18n.h"
@@ -1698,30 +1711,33 @@ typedef struct {
     hop_xfer_task_snapshot tasks[8];
     int task_count;
 } hopdesk_ui_model;
-static hopdesk_ui_model s_model;
-static hop_xfer_task_id s_selected_task;
+typedef struct {
+    hopdesk_ui_model model;
+    hop_xfer_task_id selected_task;
+} hopdesk_ui_state;
+static hopdesk_ui_state g_ui;
 """
     main=r"""
 int main(void) {
-    s_model.task_count=3;
-    s_model.tasks[0].id=101;
-    s_model.tasks[1].id=202;
-    s_model.tasks[2].id=303;
-    s_selected_task=202;
+    g_ui.model.task_count=3;
+    g_ui.model.tasks[0].id=101;
+    g_ui.model.tasks[1].id=202;
+    g_ui.model.tasks[2].id=303;
+    g_ui.selected_task=202;
     assert(selected_task() && selected_task()->id==202);
 
     /* Reordering rows must not change the selected task identity. */
-    hop_xfer_task_snapshot tmp=s_model.tasks[0];
-    s_model.tasks[0]=s_model.tasks[2];
-    s_model.tasks[2]=tmp;
+    hop_xfer_task_snapshot tmp=g_ui.model.tasks[0];
+    g_ui.model.tasks[0]=g_ui.model.tasks[2];
+    g_ui.model.tasks[2]=tmp;
     assert(selected_task() && selected_task()->id==202);
 
     /* If the selected task disappears, selection safely falls back to the
      * first current task; an empty list returns NULL. */
-    s_model.tasks[1]=s_model.tasks[2];
-    s_model.task_count=2;
+    g_ui.model.tasks[1]=g_ui.model.tasks[2];
+    g_ui.model.task_count=2;
     assert(selected_task() && selected_task()->id==303);
-    s_model.task_count=0;
+    g_ui.model.task_count=0;
     assert(selected_task()==NULL);
 
     hop_i18n_set_lang(HOP_LANG_ZH_CN);
@@ -1736,15 +1752,15 @@ int main(void) {
     return 0;
 }
 """
-    code=common+'\n'.join(extract(ui,n) for n in ['selected_task','task_state_text'])+main
+    code=common+'\n'.join(extract(transfer_ui,n) for n in ['selected_task','task_state_text'])+main
     run('task_list_selection_shared',code,['src/core/i18n.c'])
 
     # Cancellation and history remain in the shared page and route through
     # platform operations without reintroducing platform-owned list widgets.
-    assert 's_ops->cancel_task(s_cancel_confirm_task)' in ui
-    assert 's_ops->retry_file(s_model.file_batch, s_selected_file)' in ui
-    assert 's_model.history_count' in ui and 's_model.history_total' in ui
-    assert '"hopdesk-transfer-history"' in ui
+    assert 'g_ui.ops->cancel_task(g_ui.cancel_confirm_task)' in transfer_ui
+    assert 'g_ui.ops->retry_file(g_ui.model.file_batch, g_ui.selected_file)' in transfer_ui
+    assert 'g_ui.model.history_count' in transfer_ui and 'g_ui.model.history_total' in transfer_ui
+    assert '"hopdesk-transfer-history"' in transfer_ui
 
     # Manager-owned disconnect timer must be receive-only, monotonic, and reset
     # by reconnect (including clock rollback); no reservation is independently

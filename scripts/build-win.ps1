@@ -41,9 +41,9 @@ $cuiD3d12 = @()
 if ($Compiler -ne 'gcc') {
     $cuiD3d12 = @((Join-Path $cuiRoot 'src/render/cui_render_d3d12.c'))
 }
-$uiSource = Join-Path $root 'src/ui/hopdesk_ui.c'
+$uiSources = Get-ChildItem -LiteralPath (Join-Path $root 'src/ui') -Recurse -File -Filter *.c | Sort-Object FullName
 $src = @($core.FullName) + @($platform.FullName) + @($win.FullName) +
-       @($uiSource) + @($cuiCore.FullName) + $cuiRender + $cuiPlatform + $cuiD3d12
+       @($uiSources.FullName) + @($cuiCore.FullName) + $cuiRender + $cuiPlatform + $cuiD3d12
 $inc = Join-Path $root 'src/core'
 $cuiInc = Join-Path $cuiRoot 'include'
 $iconInc = Join-Path $root 'assets/appicon'

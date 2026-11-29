@@ -2,8 +2,12 @@
 
 ## Scope
 
-The macOS and Windows main windows use the same CUI 1.5.0 component tree and the
-same page/state implementation in `src/ui/hopdesk_ui.c`.
+The macOS and Windows main windows use the same CUI 1.5.0 component tree and
+modular page/state translation units under `src/ui/` (`hopdesk_ui.c`,
+`ui_common.c`, `ui_page_overview.c`, `ui_page_device.c`, `ui_page_transfer.c`,
+`ui_settings_state.c`, `ui_settings_general.c`, `ui_settings_display.c`, and
+`ui_settings_maintenance.c`, coordinated through `ui_internal.h` and the public
+`hopdesk_ui.h` host contract).
 
 The platform files are adapters only:
 

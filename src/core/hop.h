@@ -13,7 +13,7 @@ extern "C" {
 #endif
 
 #ifndef HOP_VERSION
-#define HOP_VERSION        "0.1.0"
+#define HOP_VERSION        "0.1.1"
 #endif
 #ifndef HOP_CHANNEL
 #define HOP_CHANNEL        "stable"

@@ -9,7 +9,7 @@ MACOS="$CONTENTS/MacOS"
 RESOURCES="$CONTENTS/Resources"
 ICONSET="$BUILD/HopDesk.iconset"
 PACKAGE="$BUILD/macos-package"
-DEFAULT_VERSION="0.1.0"
+DEFAULT_VERSION="0.1.1"
 if [ -f "$ROOT/VERSION" ]; then
     DEFAULT_VERSION="$(tr -d ' \t\r\n' < "$ROOT/VERSION")"
 fi

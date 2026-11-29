@@ -54,7 +54,7 @@ if (-not $version) {
     if (Test-Path -LiteralPath $versionFile) {
         $version = (Get-Content -LiteralPath $versionFile -Raw).Trim()
     } else {
-        $version = '0.1.0'
+        $version = '0.1.1'
     }
 }
 if ($version -notmatch '^(0|[1-9][0-9]*)[.](0|[1-9][0-9]*)[.](0|[1-9][0-9]*)(-dev[.][1-9][0-9]*)?$') {

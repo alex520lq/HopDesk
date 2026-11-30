@@ -33,12 +33,14 @@ static void mac_capture_return(void){returned++;}
 static int net_send(uint8_t t,const void *p,uint32_t n){sent_type=t;sent_len=n;if(n)memcpy(sent,p,n);return 1;}
 static void set_connected(int on){connected=on;}
 static void inject_set_peer_geometry(uint32_t w,uint32_t h){(void)w;(void)h;}
-static void inject_enter(int n){(void)n;injected++;}
+static int inject_sharing;
+static int inject_is_sharing(void){return inject_sharing;}
+static void inject_enter(int n){(void)n;inject_sharing=1;injected++;}
 static void inject_move(int x,int y){(void)x;(void)y;injected++;}
 static void inject_button(int b,int d,int click_count){(void)b;(void)d;(void)click_count;injected++;}
 static void inject_wheel(int x,int y){(void)x;(void)y;injected++;}
 static void inject_key(uint16_t k,int d){(void)k;(void)d;injected++;}
-static void inject_reset(void){inject_resets++;}
+static void inject_reset(void){inject_sharing=0;inject_resets++;}
 static void statusbar_update(int on,int sharing){(void)on;status_sharing=sharing;}
 static void clipboard_apply(const char *s){assert(!strcmp(s,"hello"));clip_applied++;}
 static void clipboard_on_remote_file_offer(const uint8_t *p,uint32_t len){(void)p;(void)len;clip_offer_received++;}
@@ -56,7 +58,7 @@ static void reset(void){
     g_mac.cfg.input_mode=HOP_INPUT_MODES;s_local_input_mode=HOP_INPUT_MODES;
     s_peer_input_mode=s_peer_audio_mode=0;s_peer_caps_known=0;s_protocol_mismatch=0;s_peer_name[0]='\0';
     strcpy(g_mac.cfg.token,"secret");strcpy(g_mac.cfg.device_name,"Mac-server");
-    g_mac.screen_w=1440;g_mac.screen_h=900;s_authed=s_rejected=s_manual_disconnect=connected=injected=returned=clip_applied=inject_resets=status_sharing=clip_offer_received=clip_offer_clear_received=clip_paste_request_received=clip_paste_failed_received=0;
+    g_mac.screen_w=1440;g_mac.screen_h=900;s_authed=s_rejected=s_manual_disconnect=connected=injected=inject_sharing=returned=clip_applied=inject_resets=status_sharing=clip_offer_received=clip_offer_clear_received=clip_paste_request_received=clip_paste_failed_received=0;
     sent_type=0;sent_len=0;
 }
 int main(void){
@@ -94,6 +96,10 @@ int main(void){
     assert(clip_offer_received==1 && clip_offer_clear_received==1 &&
            clip_paste_request_received==1 && clip_paste_failed_received==1);
     dispatch_message(NULL,HOP_MSG_EDGE_LEAVE,NULL,0);
-    assert(inject_resets==1 && status_sharing==0);
+    assert(inject_resets==1 && status_sharing==0 && !inject_sharing);
+    /* Outside sharing while peer owns mouse, stray KEY_DOWN is blocked but KEY_UP still releases. */
+    s_peer_input_mode=HOP_INPUT_MODES;injected=0;
+    dispatch_message(NULL,HOP_MSG_KEY_DOWN,payload,2);assert(injected==0);
+    dispatch_message(NULL,HOP_MSG_KEY_UP,payload,2);assert(injected==1);
     reset();puts("PASS: production macOS dispatch authentication, role gating, clipboard origin and server return");return 0;
 }

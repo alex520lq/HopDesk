@@ -392,11 +392,14 @@ typedef struct {int server_edge,edge_margin_px,switch_cooldown_ms,screen_w,scree
 typedef struct {cfg_t cfg;int peer_w,peer_h,state;void *net;} app_t;
 static app_t g_app;
 enum {HOP_EDGE_LEFT=0,HOP_EDGE_RIGHT=1,HOP_EDGE_TOP=2,HOP_EDGE_BOTTOM=3,
-      HOP_LINK_LOCAL=1,HOP_LINK_SHARING=2,HOP_BTN_LEFT=0,
+      HOP_LINK_LOCAL=1,HOP_LINK_SHARING=2,HOP_BTN_LEFT=0,HOP_BTN_RIGHT=2,
       HOP_INPUT_MOUSE=1,HOP_INPUT_KEYBOARD=2,
-      HOP_MSG_MOUSE_BUTTON=11,HOP_MSG_MOUSE_ENTER=14,HOP_MSG_KEY_DOWN=20};
+      HOP_MSG_MOUSE_BUTTON=11,HOP_MSG_MOUSE_ENTER=14,HOP_MSG_KEY_DOWN=20,
+      VK_LBUTTON=0x01,VK_RBUTTON=0x02,VK_MBUTTON=0x04};
 enum {SM_CYVIRTUALSCREEN=1,SM_CXVIRTUALSCREEN=2,SM_CYSCREEN=3,SM_CXSCREEN=4};
 static int s_sharing,s_have_last,s_physical_buttons[3],s_buttons[3],event_count,fail_enter,local_releases;
+static uint8_t async_vk_down[256];
+static short GetAsyncKeyState(int vk){return (vk>=0&&vk<256&&async_vk_down[vk])?(short)0x8000:0;}
 static hop_mouse_click_tracker s_click_trackers[3];
 static BYTE s_button_click_count[3];
 static POINT s_anchor,s_last;static DWORD s_cooldown_until;static uint8_t events[16];
@@ -421,11 +424,12 @@ int main(void){
     g_app.cfg.edge_margin_px=40;g_app.cfg.switch_cooldown_ms=300;
     g_app.cfg.screen_w=1920;g_app.cfg.screen_h=1080;g_app.cfg.input_mode=HOP_INPUT_MOUSE|HOP_INPUT_KEYBOARD;
     g_app.peer_w=1440;g_app.peer_h=900;
-    g_app.state=HOP_LINK_LOCAL;s_physical_buttons[HOP_BTN_LEFT]=1;
+    g_app.state=HOP_LINK_LOCAL;s_physical_buttons[HOP_BTN_LEFT]=1;s_physical_buttons[HOP_BTN_RIGHT]=1;
+    async_vk_down[VK_LBUTTON]=1;async_vk_down[VK_RBUTTON]=0; /* stale right-button cache must be dropped */
     enter_sharing(trigger);
     assert(event_count==3 && events[0]==HOP_MSG_MOUSE_ENTER &&
            events[1]==HOP_MSG_KEY_DOWN && events[2]==HOP_MSG_MOUSE_BUTTON);
-    assert(s_sharing && g_app.state==HOP_LINK_SHARING && local_releases==1);
+    assert(s_sharing && g_app.state==HOP_LINK_SHARING && local_releases==1 && !s_physical_buttons[HOP_BTN_RIGHT]);
 
     memset(&g_app,0,sizeof(g_app));g_app.cfg.server_edge=HOP_EDGE_LEFT;
     g_app.cfg.edge_margin_px=40;g_app.cfg.screen_w=1920;g_app.cfg.screen_h=1080;
@@ -1202,9 +1206,13 @@ int main(void){
 
     inject=(ROOT/'src/mac/inject.c').read_text(encoding='utf-8')
     fixture=(ROOT/'tests/inject_release_fixture.c.in').read_text(encoding='utf-8')
-    names=['recompute_flags','mod_index','post','inject_release_all','inject_reset','inject_key','inject_button']
+    names=['recompute_flags','mod_index','post','inject_release_all','inject_reset','inject_key','inject_button','inject_notify_external_input','inject_has_held_input','inject_poll_stale']
     fixture=fixture.replace('@FUNCTIONS@','\n'.join(extract(inject,n) for n in names))
     run('inject_release',fixture,['src/core/keymap.c'])
+    assert 'inject_notify_external_input();' in extract(capture, 'capture_event')
+    assert 'kCGEventSourceUnixProcessID' in extract(capture, 'capture_event')
+    assert 'inject_poll_stale();' in (ROOT/'src/mac/net_client_transport.inc').read_text(encoding='utf-8')
+    assert 'inject_release_all();' in extract(inject, 'inject_enter')
 
     # A recovered Windows low-level hook must not restore a stale physical
     # modifier snapshot as a fresh local key-down during handback.
@@ -1213,6 +1221,8 @@ int main(void){
     assert extract(kbd,'kbd_reinstall').index('kbd_forget_physical_state()') > extract(kbd,'kbd_reinstall').index('kbd_release_all()')
     assert 's_local_release_pending[k->vkCode]' in extract(kbd,'kbd_proc')
     assert 'kbd_retry_pending();' in extract((ROOT/'src/win/win_main.c').read_text(encoding='utf-8'),'wnd_proc')
+    assert 'kbd_reconcile_local();' in extract((ROOT/'src/win/win_main.c').read_text(encoding='utf-8'),'wnd_proc')
+    assert 'if (m->flags & LLMHF_INJECTED)' in extract(mouse_capture, 'mouse_proc_hook')
     recovery=extract(mouse_capture,'capture_check_hooks')
     assert recovery.index('kbd_forget_physical_state()') < recovery.index('capture_set_sharing(0)')
     kbd_fixture=r'''
@@ -1224,10 +1234,13 @@ typedef uint8_t BYTE;typedef uint16_t WORD;
 #define KBD_HELD_MAX 256
 #define VK_LSHIFT 0xA0
 #define VK_LCONTROL 0xA2
+#define VK_LWIN 0x5B
 static uint16_t s_held[256];static int s_nheld;
 static BYTE s_physical_down[256],s_local_release_pending[256],s_local_restore_pending[256];
+static BYTE async_vk_down[256];
 static int s_kbd_sharing;
 static int remote_key_ups,remote_key_downs,local_key_downs,local_key_ups,fail_local_keyup,fail_local_keydown;
+static short GetAsyncKeyState(int vk){return (vk>=0&&vk<256&&async_vk_down[vk])?(short)0x8000:0;}
 static int is_mouse_vk(unsigned vk){return vk==1||vk==2||vk==4||vk==5||vk==6;}
 static void send_key(uint16_t kc,int down){(void)kc;if(down)remote_key_downs++;else remote_key_ups++;}
 static int inject_local_key(WORD vk,int down){(void)vk;if(down){if(fail_local_keydown)return 0;local_key_downs++;}else{if(fail_local_keyup)return 0;local_key_ups++;}return 1;}
@@ -1244,16 +1257,22 @@ int main(void){
     kbd_end_sharing();
     assert(remote_key_ups==1 && local_key_downs==0 && s_nheld==0);
     for(unsigned i=0;i<sizeof(s_physical_down);++i)assert(!s_physical_down[i]);
+    /* Stale cached VK_LWIN (missed key-up) must be dropped before sending KEY_DOWN. */
+    s_physical_down[VK_LWIN]=1;async_vk_down[VK_LWIN]=0;
+    kbd_reconcile_local();assert(!s_physical_down[VK_LWIN]);
+    s_physical_down[VK_LWIN]=1;async_vk_down[VK_LWIN]=0;remote_key_downs=0;
+    kbd_begin_sharing();assert(remote_key_downs==0 && !s_physical_down[VK_LWIN]);
+    kbd_end_sharing();
     puts("PASS: Windows hook recovery drops stale physical keys and still releases remote keys");
     return 0;
 }
 '''
-    kbd_fixture=kbd_fixture.replace('@FUNCTIONS@','\n'.join(extract(kbd,n) for n in ['held_add','kbd_release_all','kbd_begin_sharing','kbd_end_sharing','kbd_forget_physical_state','kbd_retry_pending']))
+    kbd_fixture=kbd_fixture.replace('@FUNCTIONS@','\n'.join(extract(kbd,n) for n in ['held_add','kbd_release_all','kbd_begin_sharing','kbd_reconcile_local','kbd_end_sharing','kbd_forget_physical_state','kbd_retry_pending']))
     run('kbd_hook_recovery',kbd_fixture)
 
     # The sender must not lose a failed synthetic local key-up while sharing.
     # Retry the release first, then restore only keys still physically held.
-    local_fixture=kbd_fixture.replace('int main(void){', 'int main(void){\n    memset(s_physical_down,0,sizeof(s_physical_down));memset(s_local_release_pending,0,sizeof(s_local_release_pending));memset(s_local_restore_pending,0,sizeof(s_local_restore_pending));\n    remote_key_ups=remote_key_downs=local_key_downs=local_key_ups=0;fail_local_keyup=1;\n    s_physical_down[VK_LSHIFT]=1;kbd_begin_sharing();\n    assert(remote_key_downs==1 && s_local_release_pending[VK_LSHIFT]);\n    kbd_end_sharing();assert(remote_key_ups==1 && s_local_restore_pending[VK_LSHIFT] && local_key_downs==0);\n    fail_local_keyup=0;kbd_retry_pending();assert(!s_local_release_pending[VK_LSHIFT] && !s_local_restore_pending[VK_LSHIFT] && local_key_downs==1);\n    s_kbd_sharing=1;fail_local_keyup=1;s_physical_down[VK_LCONTROL]=1;kbd_begin_sharing();\n    assert(s_local_release_pending[VK_LCONTROL]);s_physical_down[VK_LCONTROL]=0;fail_local_keyup=0;kbd_retry_pending();\n    assert(!s_local_release_pending[VK_LCONTROL] && local_key_downs==1);kbd_end_sharing();remote_key_ups=remote_key_downs=local_key_downs=local_key_ups=0;memset(s_held,0,sizeof(s_held));s_nheld=0;memset(s_physical_down,0,sizeof(s_physical_down));memset(s_local_release_pending,0,sizeof(s_local_release_pending));memset(s_local_restore_pending,0,sizeof(s_local_restore_pending));s_kbd_sharing=0;')
+    local_fixture=kbd_fixture.replace('int main(void){', 'int main(void){\n    memset(s_physical_down,0,sizeof(s_physical_down));memset(async_vk_down,0,sizeof(async_vk_down));memset(s_local_release_pending,0,sizeof(s_local_release_pending));memset(s_local_restore_pending,0,sizeof(s_local_restore_pending));\n    remote_key_ups=remote_key_downs=local_key_downs=local_key_ups=0;fail_local_keyup=1;\n    s_physical_down[VK_LSHIFT]=1;async_vk_down[VK_LSHIFT]=1;kbd_begin_sharing();\n    assert(remote_key_downs==1 && s_local_release_pending[VK_LSHIFT]);\n    kbd_end_sharing();assert(remote_key_ups==1 && s_local_restore_pending[VK_LSHIFT] && local_key_downs==0);\n    fail_local_keyup=0;kbd_retry_pending();assert(!s_local_release_pending[VK_LSHIFT] && !s_local_restore_pending[VK_LSHIFT] && local_key_downs==1);\n    s_kbd_sharing=1;fail_local_keyup=1;s_physical_down[VK_LCONTROL]=1;async_vk_down[VK_LCONTROL]=1;kbd_begin_sharing();\n    assert(s_local_release_pending[VK_LCONTROL]);s_physical_down[VK_LCONTROL]=0;async_vk_down[VK_LCONTROL]=0;fail_local_keyup=0;kbd_retry_pending();\n    assert(!s_local_release_pending[VK_LCONTROL] && local_key_downs==1);kbd_end_sharing();remote_key_ups=remote_key_downs=local_key_downs=local_key_ups=0;memset(s_held,0,sizeof(s_held));s_nheld=0;memset(s_physical_down,0,sizeof(s_physical_down));memset(async_vk_down,0,sizeof(async_vk_down));memset(s_local_release_pending,0,sizeof(s_local_release_pending));memset(s_local_restore_pending,0,sizeof(s_local_restore_pending));s_kbd_sharing=0;')
     run('kbd_local_release_retry',local_fixture)
 
 

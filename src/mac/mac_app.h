@@ -58,6 +58,9 @@ void inject_reset(void);
 void inject_key(uint16_t kc, int down);   /* 阶段 2：映射后的 Mac 键码 */
 void inject_paste_shortcut(void); /* replay validated intercepted cross-device paste */
 void inject_release_all(void);            /* 断线时松开所有修饰键 */
+int  inject_is_sharing(void);
+void inject_notify_external_input(void);  /* non-HopDesk local/remote input observed */
+void inject_poll_stale(void);             /* control-thread periodic stuck-modifier guard */
 
 /* clipboard.m */
 void clipboard_init(void);

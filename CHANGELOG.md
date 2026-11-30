@@ -5,6 +5,14 @@ HopDesk 采用基于 GitHub Releases 的双通道版本发布体系：
 - **稳定版（`stable`）**：正式发布标签 `vMAJOR.MINOR.PATCH`（例如 `v0.1.0`），更新清单位于 `alex520lq/HopDesk` 仓库 `updates` 分支的 `stable.txt`（并同步 `latest.txt`）。
 - **开发版（`dev`）**：预览/测试标签 `vMAJOR.MINOR.PATCH-dev.N`（例如 `v0.2.0-dev.1`），更新清单位于 `alex520lq/HopDesk` 仓库 `updates` 分支的 `dev.txt`，发布为 GitHub Pre-release，与稳定版互不干扰，客户端可自由双向切换。
 
+## [v0.1.2-dev.1] - 2026-11-30
+
+### 修复
+- **修复与 UU 远程等远程桌面共存时的修饰键/按键粘连问题**：
+  - **macOS 注入端**：与 Windows 对齐，非共享态拒绝游离 `KEY_DOWN` 注入；`inject_enter()` 进入新一轮共享前先清场；检测到本机或第三方远程桌面输入活动（如 UU 远程）且存在残留远端修饰键（如 `Control` 导致左键变右键）时自动释放自愈；修正粘贴快捷键模拟事件的 `kCGEventFlagsChanged` 类型与内部标签。
+  - **macOS 捕获端**：边缘切屏忽略来自其他进程的合成鼠标移动（`kCGEventEventSourceUnixProcessID != 0`），共享态定期核对物理 HID 键态并自动补发缺失的 `KEY_UP`。
+  - **Windows 捕获与注入端**：鼠标钩子忽略第三方注入事件（`LLMHF_INJECTED`），防止远程桌面虚拟鼠标误触发边缘切屏；非共享态进入切边与定时核对时用 `GetAsyncKeyState` 校验真实物理键/鼠标键状态，丢弃被其他钩子吞掉 `KeyUp` 后残留的过期缓存；进入共享前与空闲非共享态自动清理残留远端按键。
+
 ## [v0.1.1] - 2026-11-29
 
 ### 亮点

@@ -14,6 +14,8 @@
 #include "mac_app.h"
 
 #include <ApplicationServices/ApplicationServices.h>
+#include <stdatomic.h>
+#include <string.h>
 
 static struct {
     int sharing, btn_held[3], btn_click_count[3];
@@ -133,6 +135,38 @@ void inject_init(void) {
 /* 把仍按着的修饰键全部松开：断线时不能让 Mac 卡住 Cmd */
 static uint8_t s_held_keys[65536 / 8];
 static uint8_t s_paste_suppressed[65536 / 8];
+static uint64_t s_last_key_ms;
+static _Atomic uint64_t s_external_input_ms;
+
+int inject_is_sharing(void) {
+    return s_input.sharing != 0;
+}
+
+void inject_notify_external_input(void) {
+    atomic_store_explicit(&s_external_input_ms, hop_monotonic_ms(), memory_order_release);
+}
+
+static int inject_has_held_input(void) {
+    if (s_modn[0] || s_modn[1] || s_modn[2] || s_modn[3]) return 1;
+    if (s_input.btn_held[0] || s_input.btn_held[1] || s_input.btn_held[2]) return 1;
+    for (size_t i = 0; i < sizeof(s_held_keys); ++i)
+        if (s_held_keys[i]) return 1;
+    return 0;
+}
+
+void inject_poll_stale(void) {
+    if (!inject_has_held_input()) return;
+    uint64_t now = hop_monotonic_ms();
+    uint64_t ext = atomic_load_explicit(&s_external_input_ms, memory_order_acquire);
+    int external_newer = ext > s_last_key_ms && (now - s_last_key_ms >= 350u || !s_input.sharing);
+    int non_sharing_stale = !s_input.sharing && now - s_last_key_ms >= 2000u;
+    if (external_newer || non_sharing_stale) {
+        hop_log(HOP_LOG_INFO, "inject: releasing stale remote input (%s)",
+                external_newer ? "external input activity" : "idle outside sharing");
+        inject_release_all();
+    }
+}
+
 void inject_release_all(void) {
     static const uint16_t pair[4][2] = {
         { 0x38, 0x3C },   /* shift L/R   */
@@ -208,6 +242,7 @@ static void post_move(CGPoint pt, CGMouseButton btn) {
 /* 进入共享：边缘内侧死区、指定 y（已是本端坐标），并立即定位物理鼠标 */
 void inject_enter(int y) {
     if (!s_inited) inject_init();
+    inject_release_all();
     s_over = 0;
     s_input.mouse_x = enter_x();
     s_input.mouse_y = y;
@@ -322,13 +357,35 @@ void inject_paste_shortcut(void) {
     if (!s_inited) inject_init();
     /* The Windows server maps physical Ctrl to Mac Command. */
     CGEventRef down = CGEventCreateKeyboardEvent(NULL, (CGKeyCode)0x37, true);
-    if (down) { CGEventSetFlags(down, kCGEventFlagMaskCommand); CGEventPost(kCGHIDEventTap, down); CFRelease(down); }
+    if (down) {
+        CGEventSetType(down, kCGEventFlagsChanged);
+        CGEventSetFlags(down, kCGEventFlagMaskCommand);
+        CGEventSetIntegerValueField(down, kCGEventSourceUserData, HOP_INJECT_EVENT_TAG);
+        CGEventPost(kCGHIDEventTap, down);
+        CFRelease(down);
+    }
     CGEventRef paste_down = CGEventCreateKeyboardEvent(NULL, (CGKeyCode)0x09, true);
-    if (paste_down) { CGEventSetFlags(paste_down, kCGEventFlagMaskCommand); CGEventPost(kCGHIDEventTap, paste_down); CFRelease(paste_down); }
+    if (paste_down) {
+        CGEventSetFlags(paste_down, kCGEventFlagMaskCommand);
+        CGEventSetIntegerValueField(paste_down, kCGEventSourceUserData, HOP_INJECT_EVENT_TAG);
+        CGEventPost(kCGHIDEventTap, paste_down);
+        CFRelease(paste_down);
+    }
     CGEventRef paste_up = CGEventCreateKeyboardEvent(NULL, (CGKeyCode)0x09, false);
-    if (paste_up) { CGEventSetFlags(paste_up, kCGEventFlagMaskCommand); CGEventPost(kCGHIDEventTap, paste_up); CFRelease(paste_up); }
+    if (paste_up) {
+        CGEventSetFlags(paste_up, kCGEventFlagMaskCommand);
+        CGEventSetIntegerValueField(paste_up, kCGEventSourceUserData, HOP_INJECT_EVENT_TAG);
+        CGEventPost(kCGHIDEventTap, paste_up);
+        CFRelease(paste_up);
+    }
     CGEventRef up = CGEventCreateKeyboardEvent(NULL, (CGKeyCode)0x37, false);
-    if (up) { CGEventSetFlags(up, 0); CGEventPost(kCGHIDEventTap, up); CFRelease(up); }
+    if (up) {
+        CGEventSetType(up, kCGEventFlagsChanged);
+        CGEventSetFlags(up, 0);
+        CGEventSetIntegerValueField(up, kCGEventSourceUserData, HOP_INJECT_EVENT_TAG);
+        CGEventPost(kCGHIDEventTap, up);
+        CFRelease(up);
+    }
 }
 
 void inject_key(uint16_t kc, int down) {
@@ -336,6 +393,7 @@ void inject_key(uint16_t kc, int down) {
     int bit, i;
 
     if (!s_inited) inject_init();
+    s_last_key_ms = hop_monotonic_ms();
     uint8_t mask=(uint8_t)(1u<<(kc%8));
     if(!down && (s_paste_suppressed[kc/8]&mask)) {
         s_paste_suppressed[kc/8]&=(uint8_t)~mask;

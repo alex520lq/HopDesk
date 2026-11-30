@@ -87,15 +87,35 @@ void kbd_release_all(void) {
 
 /* Transfer any key already physically held when the pointer crosses the edge.
  * Local key-up is synthetic (LLKHF_INJECTED), so it does not alter the physical
- * snapshot maintained below. */
+ * snapshot maintained below. Before transferring, verify against GetAsyncKeyState
+ * (valid while LOCAL, before events are swallowed) so a key-up missed due to
+ * another hook / UAC / remote-desktop app never sends a phantom KEY_DOWN. */
 void kbd_begin_sharing(void) {
     s_kbd_sharing=1;
     for(unsigned vk=1;vk<256;++vk) {
         if(is_mouse_vk(vk)||!s_physical_down[vk])continue;
+        if(!(GetAsyncKeyState((int)vk)&0x8000)) {
+            s_physical_down[vk]=0;
+            s_local_restore_pending[vk]=0;
+            continue;
+        }
         uint16_t kc=hop_vk_to_mac((int)vk);
         if(kc!=HOP_KEY_NONE){send_key(kc,1);held_add(kc);}
         s_local_restore_pending[vk]=0;
         s_local_release_pending[vk]=(BYTE)!inject_local_key((WORD)vk,0);
+    }
+}
+
+/* Reconcile cached physical state while LOCAL (not swallowing events) so a
+ * missed key-up from UAC, lock screen, or another low-level hook cannot linger. */
+void kbd_reconcile_local(void) {
+    if(s_kbd_sharing)return;
+    for(unsigned vk=1;vk<256;++vk) {
+        if(is_mouse_vk(vk)||!s_physical_down[vk]||s_local_release_pending[vk])continue;
+        if(!(GetAsyncKeyState((int)vk)&0x8000)) {
+            s_physical_down[vk]=0;
+            s_local_restore_pending[vk]=0;
+        }
     }
 }
 

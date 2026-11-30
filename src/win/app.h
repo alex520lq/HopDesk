@@ -69,6 +69,7 @@ void kbd_reinstall(void);
 void kbd_release_all(void);        /* 交还键鼠时松开对端仍按着的键 */
 void kbd_forget_physical_state(void); /* 钩子丢事件后丢弃不可信的物理按键快照 */
 void kbd_retry_pending(void);       /* 重试未成功投递到本机的合成 KeyUp / KeyDown */
+void kbd_reconcile_local(void);     /* 非共享态用 GetAsyncKeyState 清理过期物理按键缓存 */
 void kbd_begin_sharing(void);       /* 移交时把已按住的键从本机转交给对端 */
 void kbd_end_sharing(void);         /* 收回时恢复仍物理按住的本机按键 */
 

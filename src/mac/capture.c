@@ -137,6 +137,11 @@ static CGEventRef capture_event(CGEventTapProxy proxy,CGEventType type,CGEventRe
     if(!connected)return event;
     CGPoint p=CGEventGetLocation(event);
     if(!sharing){
+        if (type == kCGEventLeftMouseDown || type == kCGEventRightMouseDown ||
+            type == kCGEventOtherMouseDown || type == kCGEventKeyDown ||
+            type == kCGEventFlagsChanged) {
+            inject_notify_external_input();
+        }
         if(type==kCGEventKeyUp && s_local_paste_keyup_suppressed &&
            CGEventGetIntegerValueField(event,kCGKeyboardEventKeycode)==0x09) {
             s_local_paste_keyup_suppressed=0; return NULL;
@@ -155,6 +160,11 @@ static CGEventRef capture_event(CGEventTapProxy proxy,CGEventType type,CGEventRe
             sharing=1;memset(held,0,sizeof(held));statusbar_update(1,1);return NULL;
         }
         if((s_input_mode & HOP_INPUT_MOUSE) && is_edge_motion_event(type)){
+            /* Ignore synthetic cursor motion posted by other apps (e.g. remote desktop). */
+            if (CGEventGetIntegerValueField(event, kCGEventSourceUnixProcessID) != 0) {
+                edge_since = 0;
+                return event;
+            }
             if(at_edge(p)&&hop_monotonic_ms()>=cooldown){if(!edge_since)edge_since=hop_monotonic_ms();}
             else edge_since=0;
             have_last=1;
@@ -199,9 +209,27 @@ static CGEventRef capture_event(CGEventTapProxy proxy,CGEventType type,CGEventRe
     default:return event;
     }
 }
+static uint64_t s_last_held_reconcile;
 static void edge_tick(CFRunLoopTimerRef timer,void *ctx){
     (void)timer;(void)ctx;
-    if(!connected||sharing||!edge_since||!have_last||!(s_input_mode & HOP_INPUT_MOUSE))return;
+    if(!connected)return;
+    if(sharing){
+        if(s_input_mode & HOP_INPUT_KEYBOARD){
+            uint64_t now = hop_monotonic_ms();
+            if(now - s_last_held_reconcile >= 500u){
+                s_last_held_reconcile = now;
+                for(unsigned k=0;k<128;++k){
+                    if(k!=0x39 && held[k] &&
+                       !CGEventSourceKeyState(kCGEventSourceStateHIDSystemState,(CGKeyCode)k)){
+                        held[k]=0;
+                        send_key(k,0);
+                    }
+                }
+            }
+        }
+        return;
+    }
+    if(!edge_since||!have_last||!(s_input_mode & HOP_INPUT_MOUSE))return;
     CGEventRef e=CGEventCreate(NULL);
     if(!e)return;CGPoint p=CGEventGetLocation(e);CFRelease(e);
     if(!at_edge(p)){edge_since=0;return;}

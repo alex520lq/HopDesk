@@ -50,6 +50,10 @@ void win_inject_reset(void){
 /* A failed SendInput key-up must remain pending; forgetting it is itself a
  * stuck-key bug. Retry on the UI timer and before accepting a new key-down. */
 void win_inject_retry_pending(void){
+    if(!sharing && (g_app.peer_input_mode & HOP_INPUT_MOUSE)) {
+        for(int k=0;k<256;++k)if(held[k])key_release_pending[k]=1;
+        for(int b=0;b<3;++b)if(buttons[b])button_release_pending[b]=1;
+    }
     for(int k=0;k<256;++k)if(key_release_pending[k]){
         if(key((WORD)k,0)){held[k]=0;key_release_pending[k]=0;}
     }
@@ -67,6 +71,7 @@ static double edge_margin(double w,double h){
     return m;
 }
 static void enter(int along){
+    win_inject_reset();
     double w=GetSystemMetrics(SM_CXSCREEN),h=GetSystemMetrics(SM_CYSCREEN),m=edge_margin(w,h);
     int edge=g_app.cfg.client_edge;
     if(edge<2){px=edge==HOP_EDGE_LEFT?m:w-1-m;py=along;}

@@ -124,7 +124,9 @@ static void dispatch_message(void *user, uint8_t type, const uint8_t *p, uint32_
                             (int16_t)hop_get_be16(p + 2));
             break;
         case HOP_MSG_KEY_DOWN:
-            if (!(local_input & HOP_INPUT_KEYBOARD) && len >= 2) inject_key(hop_get_be16(p), 1);
+            if (!(local_input & HOP_INPUT_KEYBOARD) && len >= 2 &&
+                (inject_is_sharing() || !(atomic_load(&s_peer_input_mode) & HOP_INPUT_MOUSE)))
+                inject_key(hop_get_be16(p), 1);
             break;
         case HOP_MSG_KEY_UP:
             if (!(local_input & HOP_INPUT_KEYBOARD) && len >= 2) inject_key(hop_get_be16(p), 0);

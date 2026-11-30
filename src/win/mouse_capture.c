@@ -128,10 +128,18 @@ static void enter_sharing(POINT trigger) {
     s_sharing = 1;
     g_app.state = HOP_LINK_SHARING;
     if (g_app.cfg.input_mode & HOP_INPUT_KEYBOARD) kbd_begin_sharing();
-    for (int i = 0; i < 3; ++i) if (s_physical_buttons[i]) {
-        s_button_click_count[i] = 1;
-        send_button(i, 1, 1);
-        inject_local_button(i, 0);
+    {
+        static const int btn_vk[3] = { VK_LBUTTON, VK_MBUTTON, VK_RBUTTON };
+        for (int i = 0; i < 3; ++i) {
+            if (!s_physical_buttons[i]) continue;
+            if (!(GetAsyncKeyState(btn_vk[i]) & 0x8000)) {
+                s_physical_buttons[i] = 0;
+                continue;
+            }
+            s_button_click_count[i] = 1;
+            send_button(i, 1, 1);
+            inject_local_button(i, 0);
+        }
     }
     SetCursorPos(s_anchor.x, s_anchor.y);
     s_cooldown_until = GetTickCount() + (DWORD)g_app.cfg.switch_cooldown_ms;
@@ -256,16 +264,21 @@ static LRESULT CALLBACK mouse_proc_hook(int code, WPARAM wp, LPARAM lp) {
     s_hook_tick = GetTickCount();
     MSLLHOOKSTRUCT *m = (MSLLHOOKSTRUCT *)lp;
     POINT pt = m->pt;
-    if((m->flags&LLMHF_INJECTED) && m->dwExtraInfo==HOP_LOCAL_MOUSE_TAG)goto pass;
-    if(!(m->flags&LLMHF_INJECTED)){
-        switch(wp){
-            case WM_LBUTTONDOWN:s_physical_buttons[HOP_BTN_LEFT]=1;break;
-            case WM_LBUTTONUP:s_physical_buttons[HOP_BTN_LEFT]=0;break;
-            case WM_MBUTTONDOWN:s_physical_buttons[HOP_BTN_MIDDLE]=1;break;
-            case WM_MBUTTONUP:s_physical_buttons[HOP_BTN_MIDDLE]=0;break;
-            case WM_RBUTTONDOWN:s_physical_buttons[HOP_BTN_RIGHT]=1;break;
-            case WM_RBUTTONUP:s_physical_buttons[HOP_BTN_RIGHT]=0;break;
-        }
+    if (m->flags & LLMHF_INJECTED) {
+        /* Never let third-party injected mouse input (e.g. remote desktop tools)
+         * trigger edge-crossing or be swallowed; only suppress synthetic moves
+         * caused by SetCursorPos(s_anchor) while actively sharing. */
+        if (s_sharing && wp == WM_MOUSEMOVE && m->dwExtraInfo != HOP_LOCAL_MOUSE_TAG)
+            return 1;
+        goto pass;
+    }
+    switch (wp) {
+        case WM_LBUTTONDOWN: s_physical_buttons[HOP_BTN_LEFT] = 1; break;
+        case WM_LBUTTONUP:   s_physical_buttons[HOP_BTN_LEFT] = 0; break;
+        case WM_MBUTTONDOWN: s_physical_buttons[HOP_BTN_MIDDLE] = 1; break;
+        case WM_MBUTTONUP:   s_physical_buttons[HOP_BTN_MIDDLE] = 0; break;
+        case WM_RBUTTONDOWN: s_physical_buttons[HOP_BTN_RIGHT] = 1; break;
+        case WM_RBUTTONUP:   s_physical_buttons[HOP_BTN_RIGHT] = 0; break;
     }
 
     if (s_sharing) {

@@ -402,8 +402,8 @@ static LRESULT CALLBACK wnd_proc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
             clip_on_update();
             return 0;
         case WM_TIMER:
-            if (wp == IDT_HOOK) { hop_update_report_ready(HOP_VERSION); hop_watchdog_ping(s_ui_guard); win_inject_retry_pending(); if(g_app.cfg.input_mode & HOP_INPUT_KEYBOARD)kbd_retry_pending(); if(g_app.cfg.input_mode & HOP_INPUT_MOUSE)capture_check_hooks(); ui_refresh(&g_app); return 0; }
-            if (wp == IDT_XFER_NOTIFY) { win_split_agent_reap(); ui_transfer_poll(); return 0; }
+            if (wp == IDT_HOOK) { hop_update_report_ready(HOP_VERSION); hop_watchdog_ping(s_ui_guard); win_inject_retry_pending(); if(g_app.cfg.input_mode & HOP_INPUT_KEYBOARD){kbd_reconcile_local();kbd_retry_pending();} if(g_app.cfg.input_mode & HOP_INPUT_MOUSE)capture_check_hooks(); ui_refresh(&g_app); return 0; }
+            if (wp == IDT_XFER_NOTIFY) { win_split_agent_reap(); if(g_app.cfg.input_mode & HOP_INPUT_KEYBOARD)kbd_reconcile_local(); win_inject_retry_pending(); ui_transfer_poll(); return 0; }
             if (wp == IDT_CLIP_RETRY) {
                 clip_retry_pending();
                 clip_on_update(); /* retry the latest local clipboard snapshot too */

@@ -1209,9 +1209,10 @@ int main(void){
     names=['recompute_flags','mod_index','post','inject_release_all','inject_reset','inject_key','inject_button','inject_notify_external_input','inject_has_held_input','inject_poll_stale']
     fixture=fixture.replace('@FUNCTIONS@','\n'.join(extract(inject,n) for n in names))
     run('inject_release',fixture,['src/core/keymap.c'])
-    assert 'inject_notify_external_input();' in extract(capture, 'capture_event')
+    assert 'inject_notify_external_input(0);' in extract(capture, 'capture_event')
+    assert 'inject_notify_external_input(1);' in extract(capture, 'capture_event')
     assert 'kCGEventSourceUnixProcessID' in extract(capture, 'capture_event')
-    assert 'inject_poll_stale();' in (ROOT/'src/mac/net_client_transport.inc').read_text(encoding='utf-8')
+    assert 'inject_poll_stale(' in (ROOT/'src/mac/net_client_transport.inc').read_text(encoding='utf-8')
     assert 'inject_release_all();' in extract(inject, 'inject_enter')
 
     # A recovered Windows low-level hook must not restore a stale physical

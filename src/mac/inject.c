@@ -135,15 +135,19 @@ void inject_init(void) {
 /* 把仍按着的修饰键全部松开：断线时不能让 Mac 卡住 Cmd */
 static uint8_t s_held_keys[65536 / 8];
 static uint8_t s_paste_suppressed[65536 / 8];
-static uint64_t s_last_key_ms;
+static uint64_t s_last_input_ms;
 static _Atomic uint64_t s_external_input_ms;
+static _Atomic uint64_t s_external_key_ms;
 
 int inject_is_sharing(void) {
     return s_input.sharing != 0;
 }
 
-void inject_notify_external_input(void) {
-    atomic_store_explicit(&s_external_input_ms, hop_monotonic_ms(), memory_order_release);
+void inject_notify_external_input(int is_keyboard) {
+    uint64_t now = hop_monotonic_ms();
+    atomic_store_explicit(&s_external_input_ms, now, memory_order_release);
+    if (is_keyboard)
+        atomic_store_explicit(&s_external_key_ms, now, memory_order_release);
 }
 
 static int inject_has_held_input(void) {
@@ -154,16 +158,19 @@ static int inject_has_held_input(void) {
     return 0;
 }
 
-void inject_poll_stale(void) {
+void inject_poll_stale(int peer_owns_mouse) {
     if (!inject_has_held_input()) return;
     uint64_t now = hop_monotonic_ms();
-    uint64_t ext = atomic_load_explicit(&s_external_input_ms, memory_order_acquire);
-    int external_newer = ext > s_last_key_ms && (now - s_last_key_ms >= 350u || !s_input.sharing);
-    int non_sharing_stale = !s_input.sharing && now - s_last_key_ms >= 2000u;
+    uint64_t ext = atomic_load_explicit(peer_owns_mouse ? &s_external_input_ms : &s_external_key_ms,
+                                        memory_order_acquire);
+    int external_newer = ext > s_last_input_ms &&
+                         ((peer_owns_mouse && !s_input.sharing) || now - s_last_input_ms >= 350u);
+    int non_sharing_stale = peer_owns_mouse && !s_input.sharing && now - s_last_input_ms >= 2000u;
     if (external_newer || non_sharing_stale) {
         hop_log(HOP_LOG_INFO, "inject: releasing stale remote input (%s)",
                 external_newer ? "external input activity" : "idle outside sharing");
         inject_release_all();
+        s_last_input_ms = now;
     }
 }
 
@@ -243,6 +250,7 @@ static void post_move(CGPoint pt, CGMouseButton btn) {
 void inject_enter(int y) {
     if (!s_inited) inject_init();
     inject_release_all();
+    s_last_input_ms = hop_monotonic_ms();
     s_over = 0;
     s_input.mouse_x = enter_x();
     s_input.mouse_y = y;
@@ -276,6 +284,7 @@ void inject_move(int dx, int dy) {
 
     if (!s_input.sharing) inject_enter((int)(s_h / 2));  /* 未收到 ENTER 的兜底 */
     if (!s_inited) inject_init();
+    s_last_input_ms = hop_monotonic_ms();
 
     /* 把 Windows 物理像素增量换算成本端坐标并应用鼠标倍率 */
     double mscale = g_mac.cfg.mouse_scale_pct >= 25
@@ -314,6 +323,7 @@ void inject_button(int button, int down, int click_count) {
         s_input.btn_click_count[button] <= 3 && click_count == 1)
         click_count = s_input.btn_click_count[button];
     if (!s_input.sharing && down) inject_enter((int)(s_h / 2));
+    s_last_input_ms = hop_monotonic_ms();
     pt = CGPointMake(s_input.mouse_x, s_input.mouse_y);
 
     b = button == HOP_BTN_RIGHT  ? kCGMouseButtonRight
@@ -340,6 +350,7 @@ void inject_button(int button, int down, int click_count) {
 void inject_wheel(int dx, int dy) {
     CGEventRef e;
     if (!s_input.sharing) inject_enter((int)(s_h / 2));
+    s_last_input_ms = hop_monotonic_ms();
     double wscale = g_mac.cfg.wheel_scale_pct >= 25
         ? (double)g_mac.cfg.wheel_scale_pct / 100.0 : 1.0;
     double dir = g_mac.cfg.wheel_invert ? -1.0 : 1.0;
@@ -393,7 +404,7 @@ void inject_key(uint16_t kc, int down) {
     int bit, i;
 
     if (!s_inited) inject_init();
-    s_last_key_ms = hop_monotonic_ms();
+    s_last_input_ms = hop_monotonic_ms();
     uint8_t mask=(uint8_t)(1u<<(kc%8));
     if(!down && (s_paste_suppressed[kc/8]&mask)) {
         s_paste_suppressed[kc/8]&=(uint8_t)~mask;

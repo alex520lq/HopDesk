@@ -71,7 +71,7 @@ static void inject_wheel(int x,int y){(void)x;(void)y;}
 static void inject_key(uint16_t k,int d){(void)k;(void)d;}
 static void inject_reset(void){}
 static int inject_is_sharing(void){return 1;}
-static void inject_poll_stale(void){}
+static void inject_poll_stale(int peer_owns_mouse){(void)peer_owns_mouse;}
 static void clipboard_apply(const char *s){(void)s;}
 static void clipboard_on_link(int connected){(void)connected;}
 static void clipboard_on_remote_file_offer(const uint8_t *p,uint32_t len){(void)p;(void)len;}

@@ -138,9 +138,10 @@ static CGEventRef capture_event(CGEventTapProxy proxy,CGEventType type,CGEventRe
     CGPoint p=CGEventGetLocation(event);
     if(!sharing){
         if (type == kCGEventLeftMouseDown || type == kCGEventRightMouseDown ||
-            type == kCGEventOtherMouseDown || type == kCGEventKeyDown ||
-            type == kCGEventFlagsChanged) {
-            inject_notify_external_input();
+            type == kCGEventOtherMouseDown) {
+            inject_notify_external_input(0);
+        } else if (type == kCGEventKeyDown || type == kCGEventFlagsChanged) {
+            inject_notify_external_input(1);
         }
         if(type==kCGEventKeyUp && s_local_paste_keyup_suppressed &&
            CGEventGetIntegerValueField(event,kCGKeyboardEventKeycode)==0x09) {

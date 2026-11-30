@@ -411,7 +411,7 @@ static void *net_thread(void *arg) {
                 if (!net_send(HOP_MSG_PING, NULL, 0)) break;
                 last_ping = now;
             }
-            if (s_authed) inject_poll_stale();
+            if (s_authed) inject_poll_stale((atomic_load(&s_peer_input_mode) & HOP_INPUT_MOUSE) != 0);
             ssize_t r = read(s, buf, sizeof(buf));
             if (r < 0 && (errno == EINTR || errno == EAGAIN || errno == EWOULDBLOCK)) continue;
             if (r <= 0) break;

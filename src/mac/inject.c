@@ -60,7 +60,12 @@ static int mod_index(int bit) {
 
 static void post(CGEventRef e) {
     if (!e) return;
-    CGEventSetFlags(e, s_flags);
+    /* Preserve intrinsic hardware key flags (SecondaryFn on F1..F19/nav keys,
+     * NumericPad on numpad/arrow keys, Help on Help) while overriding modifiers
+     * with our tracked remote modifier mask s_flags. */
+    CGEventFlags intrinsic = CGEventGetFlags(e) &
+        (kCGEventFlagMaskSecondaryFn | kCGEventFlagMaskNumericPad | kCGEventFlagMaskHelp);
+    CGEventSetFlags(e, s_flags | intrinsic);
     CGEventSetIntegerValueField(e, kCGEventSourceUserData, HOP_INJECT_EVENT_TAG);
     CGEventPost(kCGHIDEventTap, e);
     CFRelease(e);

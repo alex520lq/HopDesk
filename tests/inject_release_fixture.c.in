@@ -18,7 +18,8 @@ typedef int CGEventType;
 typedef struct { double x,y; } CGPoint;
 static CGPoint CGPointMake(double x,double y){CGPoint p={x,y};return p;}
 enum {kCGEventFlagMaskShift=1,kCGEventFlagMaskControl=2,kCGEventFlagMaskAlternate=4,
- kCGEventFlagMaskCommand=8,kCGEventFlagMaskAlphaShift=16,kCGEventFlagsChanged=100,
+ kCGEventFlagMaskCommand=8,kCGEventFlagMaskAlphaShift=16,kCGEventFlagMaskNumericPad=32,
+ kCGEventFlagMaskHelp=64,kCGEventFlagMaskSecondaryFn=128,kCGEventFlagsChanged=100,
  kCGEventLeftMouseDown=10,kCGEventLeftMouseUp=11,kCGEventRightMouseDown=12,kCGEventRightMouseUp=13,
  kCGEventOtherMouseDown=14,kCGEventOtherMouseUp=15,kCGMouseButtonLeft=0,kCGMouseButtonRight=1,
  kCGMouseButtonCenter=2,kCGHIDEventTap=0,kCGMouseEventClickState=1,kCGEventSourceUserData=2};
@@ -36,12 +37,20 @@ static int s_caps,s_inited=1;static double s_over,s_h=1080;static CGEventFlags s
 static void inject_init(void){s_inited=1;}
 static void inject_enter(int y){(void)y;enters++;s_input.sharing=1;s_last_input_ms=hop_monotonic_ms();}
 static CGEventRef CGEventCreateKeyboardEvent(void *src,CGKeyCode kc,int down){
- (void)src;Event *e=calloc(1,sizeof(*e));assert(e);e->code=kc;e->down=down;return e;
+ (void)src;Event *e=calloc(1,sizeof(*e));assert(e);e->code=kc;e->down=down;
+ /* Mirror macOS CoreGraphics intrinsic flags plus a stray local modifier bit
+  * to verify post() preserves intrinsic key flags while stripping untracked modifiers. */
+ if(kc==0x7A)e->flags=kCGEventFlagMaskSecondaryFn|kCGEventFlagMaskCommand;
+ else if(kc==0x7B)e->flags=kCGEventFlagMaskSecondaryFn|kCGEventFlagMaskNumericPad;
+ else if(kc==0x52)e->flags=kCGEventFlagMaskNumericPad;
+ else if(kc==0x72)e->flags=kCGEventFlagMaskSecondaryFn|kCGEventFlagMaskHelp;
+ return e;
 }
 static CGEventRef CGEventCreateMouseEvent(void *src,CGEventType type,CGPoint pt,CGMouseButton button){
  (void)src;(void)pt;Event *e=calloc(1,sizeof(*e));assert(e);e->type=type;e->button=button;return e;
 }
 static void CGEventSetType(CGEventRef e,int t){assert(e);e->type=t;}
+static CGEventFlags CGEventGetFlags(CGEventRef e){assert(e);return e->flags;}
 static void CGEventSetFlags(CGEventRef e,CGEventFlags f){assert(e);e->flags=f;}
 static void CGEventSetIntegerValueField(CGEventRef e,int field,int64_t value){assert(e && (field==kCGMouseEventClickState || field==kCGEventSourceUserData));if(field==kCGMouseEventClickState)e->click_state=(int)value;}
 static void CGEventPost(int tap,CGEventRef e){
@@ -105,5 +114,21 @@ int main(void){
  inject_key(0x3B,1);assert(s_modn[1]==1);
  s_test_now=9100;inject_poll_stale(1);
  assert(s_modn[1]==0 && (s_flags&kCGEventFlagMaskControl)==0);
+ /* Intrinsic hardware key flags (SecondaryFn / NumericPad / Help) are preserved
+  * while untracked modifier bits from the OS source are still stripped. */
+ s_input.sharing=1;
+ inject_key(0x7A,1);assert(last_event.flags==kCGEventFlagMaskSecondaryFn);
+ inject_key(0x7A,0);assert(last_event.flags==kCGEventFlagMaskSecondaryFn);
+ inject_key(0x38,1);inject_key(0x7A,1);
+ assert(last_event.flags==(kCGEventFlagMaskShift|kCGEventFlagMaskSecondaryFn));
+ inject_key(0x7A,0);inject_key(0x38,0);
+ inject_key(0x7B,1);assert(last_event.flags==(kCGEventFlagMaskSecondaryFn|kCGEventFlagMaskNumericPad));
+ inject_key(0x7B,0);
+ inject_key(0x52,1);assert(last_event.flags==kCGEventFlagMaskNumericPad);
+ inject_key(0x52,0);
+ inject_key(0x72,1);assert(last_event.flags==(kCGEventFlagMaskSecondaryFn|kCGEventFlagMaskHelp));
+ inject_key(0x72,0);
+ inject_key(0x00,1);assert(last_event.flags==0);
+ inject_key(0x00,0);
  puts("PASS: production macOS releases normal keys, modifiers and mouse buttons without re-entry");return 0;
 }

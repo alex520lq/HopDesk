@@ -5,6 +5,12 @@ HopDesk 采用基于 GitHub Releases 的双通道版本发布体系：
 - **稳定版（`stable`）**：正式发布标签 `vMAJOR.MINOR.PATCH`（例如 `v0.1.0`），更新清单位于 `alex520lq/HopDesk` 仓库 `updates` 分支的 `stable.txt`（并同步 `latest.txt`）。
 - **开发版（`dev`）**：预览/测试标签 `vMAJOR.MINOR.PATCH-dev.N`（例如 `v0.2.0-dev.1`），更新清单位于 `alex520lq/HopDesk` 仓库 `updates` 分支的 `dev.txt`，发布为 GitHub Pre-release，与稳定版互不干扰，客户端可自由双向切换。
 
+## [v0.1.2-dev.2] - 2026-12-03
+
+### 修复
+- **修复 macOS 远端注入 `F1`–`F19` 等功能键无法触发全局快捷键（如 PixPin `F1` 截图）的问题**：
+  - [src/mac/inject.c](src/mac/inject.c) 的 `post()` 在覆写远端修饰键 `s_flags` 时，改为保留 CoreGraphics 附加的固有硬件键位标志（`kCGEventFlagMaskSecondaryFn`、`kCGEventFlagMaskNumericPad`、`kCGEventFlagMaskHelp`），不再将 `F1`–`F19`、方向键、导航键及小键盘键的固有标志清零，同时仍严格隔离本机未跟踪修饰键。
+
 ## [v0.1.2-dev.1] - 2026-11-30
 
 ### 修复

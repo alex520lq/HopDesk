@@ -279,6 +279,12 @@ int main(void) {
     assert 'IPC_AUTOSTART' in win_split and 'IPC_PERM_ACTION' in win_split
     assert 'win_autostart_set_enabled' in win_sys and 'win_permission_action' in win_sys
     assert 'mac_autostart_set_enabled' in mac_sys and 'mac_permission_action' in mac_sys
+    assert 'SMAppService' in mac_sys and 'com.hopdesk.login-agent.plist' in mac_sys
+    assert 'mac_permission_reset' in mac_sys and 'HOPDESK_UI_PERM_RESTART_AGENT' in mac_sys
+    assert 'com.hopdesk.login-agent.plist' in (ROOT/'scripts/build-mac.sh').read_text(encoding='utf-8')
+    assert 'ServiceManagement' in (ROOT/'scripts/build-mac.sh').read_text(encoding='utf-8')
+    mac_cap = (ROOT/'src/mac/capture.c').read_text(encoding='utf-8')
+    assert 'mac_capture_active' in mac_cap and 'mac_capture_needs_restart' in mac_cap and 'capture_retry' in mac_cap
     assert 'split_ui_save_config' in mac_ui and 'SPLIT_IPC_CONFIG_SAVE' in (ROOT/'src/mac/split_ipc.h').read_text(encoding='utf-8')
     assert 'win_apply_hot_config' in win_split and 'hop_audio_set_mode' in (ROOT/'src/win/win_main.c').read_text(encoding='utf-8')
     assert 'hop_config_validate' in ui and 'hop_config_validate' in win_split

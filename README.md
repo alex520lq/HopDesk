@@ -43,8 +43,8 @@
 
 * **macOS**
   * 编译构建：运行 `scripts/build-mac.sh`
-  * 安装与自启：运行 `scripts/install-macos.command` 或 `scripts/install-launchagent.command`
-  * *提示：首次在 macOS 上运行需在「系统设置 -> 隐私与安全性」中授予辅助功能（Accessibility）权限以支持键鼠捕获与注入。*
+  * 安装与自启：运行 `scripts/install-macos.command`；应用内「设置 → 常规」通过系统登录项（`SMAppService`）管理开机自启
+  * *提示：首次在 macOS 上运行需在「系统设置 -> 隐私与安全性」中授予「设备控制和数据访问（旧版称辅助功能）」与「输入监控」权限；授权后后台会自动恢复捕获，也可在「设置 → 常规 → 系统权限」中使用一键修复或重启后台。*
 
 ### 常用文档
 

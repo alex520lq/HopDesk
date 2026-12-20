@@ -41,7 +41,7 @@ static NSString *input_permissions_status(void) {
     int post = 0, listen = 0, accessibility = 0;
     if (!input_permissions(&post, &listen, &accessibility))
         return @"后台未连接，无法确认键鼠权限";
-    return [NSString stringWithFormat:@"设备控制：%@    输入监控：%@",
+    return [NSString stringWithFormat:@"设备控制和数据访问：%@    输入监控：%@",
         post && accessibility ? @"已授权" : @"未授权", listen ? @"已授权" : @"未授权"];
 }
 
@@ -71,7 +71,7 @@ static void open_input_permission_settings(BOOL listen) {
     if (!opened) {
         NSAlert *alert = [NSAlert new];
         alert.messageText = @"无法打开系统权限设置";
-        alert.informativeText = @"请打开“系统设置 → 隐私与安全性”，选择设备控制（辅助功能）或输入监控，为 HopDesk 开启权限。";
+        alert.informativeText = @"请打开“系统设置 → 隐私与安全性”，选择“设备控制和数据访问”（旧版系统称“辅助功能”）或“输入监控”，为 HopDesk 开启权限。";
         [alert runModal];
     }
 }
@@ -82,7 +82,7 @@ void mac_request_accessibility_permission(void) {
         NSAlert *alert = [NSAlert new];
         alert.messageText = @"HopDesk 键鼠权限";
         alert.informativeText = [NSString stringWithFormat:
-            @"%@\n\n请在两个设置页为这份应用授权：\n%@\n\n授权后请退出并重新启动 HopDesk（双进程模式还需停止并重启后台）。如果更新后开关已开但仍未授权，请移除旧条目，再添加上面路径中的 HopDesk。",
+            @"%@\n\n请在两个设置页为这份应用授权：\n%@\n\n授权后后台会自动恢复捕获；如更新后开关已开但仍未生效，可在「设置 → 常规 → 系统权限」中使用「修复权限记录」或「重启后台」。",
             input_permissions_status(), NSBundle.mainBundle.bundlePath];
         [alert addButtonWithTitle:@"打开设备控制设置"];
         [alert addButtonWithTitle:@"打开输入监控设置"];
@@ -179,8 +179,26 @@ static void snapshot_model(hopdesk_ui_model *model,
     model->permission_listen = listen;
     model->permission_accessibility = accessibility;
     model->permission_elevated = 0;
+    {
+        int capture_active = 0, capture_needs_restart = 0;
+        if (split_ui_is_active()) {
+            model->capture_known = split_ui_get_capture_state(&capture_active, &capture_needs_restart);
+        } else {
+            model->capture_known = 1;
+            capture_active = mac_capture_active();
+            capture_needs_restart = mac_capture_needs_restart();
+        }
+        model->capture_active = capture_active;
+        model->capture_needs_restart = capture_needs_restart;
+    }
+    model->permission_tools = HOPDESK_UI_TOOL_REVEAL_APP |
+                              HOPDESK_UI_TOOL_RESET_TCC |
+                              HOPDESK_UI_TOOL_LOGIN_ITEMS;
+    if (split_ui_is_active())
+        model->permission_tools |= HOPDESK_UI_TOOL_RESTART_AGENT;
     model->autostart_supported = 1;
-    model->autostart_enabled = mac_autostart_is_enabled();
+    model->autostart_state = mac_autostart_state();
+    model->autostart_enabled = model->autostart_state != HOPDESK_UI_AUTOSTART_OFF ? 1 : 0;
     mac_get_app_path(model->app_path, sizeof(model->app_path));
 
     {

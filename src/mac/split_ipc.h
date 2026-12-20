@@ -11,7 +11,7 @@
 #include "../core/update_controller.h"
 #include "xfer.h"
 
-#define SPLIT_IPC_VERSION 8u
+#define SPLIT_IPC_VERSION 9u
 #define SPLIT_IPC_ERROR 0x80000000u
 #define SPLIT_IPC_TIMEOUT_MS 200u
 #define SPLIT_IPC_MAX_PAYLOAD (16u * 1024u * 1024u)
@@ -26,7 +26,11 @@ typedef struct {
     char peer_name[HOP_NAME_MAX];
     char display_status[192];
     hop_update_snapshot update;
+    /* v9: event tap state so the UI can tell "granted" from "working". */
+    int32_t capture_active, capture_needs_restart;
 } split_ipc_status;
+/* v8 agents send the same layout without the v9 tail. */
+#define SPLIT_IPC_STATUS_V8_SIZE offsetof(split_ipc_status, capture_active)
 typedef struct {
     uint64_t id;
     int32_t capacity, direction, state, newest, index;

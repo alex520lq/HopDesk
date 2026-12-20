@@ -44,6 +44,8 @@ int net_connect_timeout(const char *host, uint16_t port, unsigned timeout_ms);
 
 /* inject.c */
 void mac_capture_init(void);
+int  mac_capture_active(void);        /* any thread: event tap installed */
+int  mac_capture_needs_restart(void); /* any thread: granted but tap still refused */
 void mac_capture_set_input_mode(unsigned mode);
 void mac_capture_connected(int connected); /* main queue */
 void mac_capture_return(void); /* main queue */
@@ -102,9 +104,16 @@ void mac_update_shutdown(void);
 
 /* system_integration.m */
 void mac_get_app_path(char *out, size_t cap);
+/* Login item state via SMAppService; legacy ~/Library/LaunchAgents plists are
+ * migrated on the next change. Returns HOPDESK_UI_AUTOSTART_*. */
+int  mac_autostart_state(void);
 int  mac_autostart_is_enabled(void);
 int  mac_autostart_set_enabled(int enabled);
 int  mac_permission_action(int action);
+/* TCC service flags for mac_permission_reset (bitmask). */
+#define MAC_TCC_ACCESSIBILITY 1u
+#define MAC_TCC_LISTEN_EVENT  2u
+int  mac_permission_reset(unsigned services);
 
 /* statusbar.m */
 void statusbar_init(void);

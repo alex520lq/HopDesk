@@ -181,8 +181,13 @@ static void agent_snapshot(hopdesk_ui_model *model,
     update_get_snapshot(&model->update);
     model->permissions_known = 0;
     model->permission_elevated = win_is_elevated();
+    model->capture_known = 0;
+    model->capture_active = 0;
+    model->capture_needs_restart = 0;
+    model->permission_tools = 0;
     model->autostart_supported = 1;
     model->autostart_enabled = win_autostart_is_enabled();
+    model->autostart_state = model->autostart_enabled ? HOPDESK_UI_AUTOSTART_ON : HOPDESK_UI_AUTOSTART_OFF;
     win_get_app_path(model->app_path, sizeof(model->app_path));
     if (model->connected && g_app.peer_name[0])
         snprintf(model->peer_label, sizeof(model->peer_label), "%s", g_app.peer_name);

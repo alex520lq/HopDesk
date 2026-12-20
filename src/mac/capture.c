@@ -4,6 +4,7 @@
 #include <dispatch/dispatch.h>
 #include <string.h>
 #include <math.h>
+#include <stdatomic.h>
 static CFMachPortRef tap;
 static int connected,sharing;
 static unsigned s_input_mode;
@@ -236,8 +237,16 @@ static void edge_tick(CFRunLoopTimerRef timer,void *ctx){
     if(!at_edge(p)){edge_since=0;return;}
     if(hop_monotonic_ms()-edge_since>=(uint64_t)g_mac.cfg.switch_delay_ms)enter(p);
 }
-void mac_capture_init(void){
-    s_input_mode = g_mac.cfg.input_mode & HOP_INPUT_MODES;
+/* Permission self-healing. TCC grants made after launch do not retroactively
+ * create a failed event tap, so retry on the main run loop until it succeeds.
+ * Readers on other threads (IPC status) only see the published atomics. */
+static _Atomic int s_tap_active;
+static _Atomic int s_tap_needs_restart;
+static CFRunLoopTimerRef s_retry_timer;
+static unsigned s_retry_failures;
+int mac_capture_active(void){return atomic_load(&s_tap_active);}
+int mac_capture_needs_restart(void){return atomic_load(&s_tap_needs_restart);}
+static int capture_install(void){
     CGEventMask mask=CGEventMaskBit(kCGEventKeyDown)|CGEventMaskBit(kCGEventKeyUp)|
         CGEventMaskBit(kCGEventMouseMoved)|CGEventMaskBit(kCGEventLeftMouseDragged)|
         CGEventMaskBit(kCGEventRightMouseDragged)|CGEventMaskBit(kCGEventOtherMouseDragged)|
@@ -246,9 +255,41 @@ void mac_capture_init(void){
         CGEventMaskBit(kCGEventOtherMouseDown)|CGEventMaskBit(kCGEventOtherMouseUp)|
         CGEventMaskBit(kCGEventScrollWheel)|CGEventMaskBit(kCGEventFlagsChanged);
     tap=CGEventTapCreate(kCGHIDEventTap,kCGHeadInsertEventTap,kCGEventTapOptionDefault,mask,capture_event,NULL);
-    if(!tap){hop_log(HOP_LOG_ERROR,"capture: grant Accessibility and Input Monitoring permissions, then restart HopDesk");mac_check_input_permissions();return;}
-    CFRunLoopSourceRef source=CFMachPortCreateRunLoopSource(NULL,tap,0);CFRunLoopAddSource(CFRunLoopGetMain(),source,kCFRunLoopCommonModes);CFRelease(source);
+    if(!tap)return 0;
+    CFRunLoopSourceRef source=CFMachPortCreateRunLoopSource(NULL,tap,0);
+    if(!source){CFMachPortInvalidate(tap);CFRelease(tap);tap=NULL;return 0;}
+    CFRunLoopAddSource(CFRunLoopGetMain(),source,kCFRunLoopCommonModes);CFRelease(source);
     CFRunLoopTimerRef timer=CFRunLoopTimerCreate(NULL,CFAbsoluteTimeGetCurrent()+.02,.02,0,0,edge_tick,NULL);
     CFRunLoopAddTimer(CFRunLoopGetMain(),timer,kCFRunLoopCommonModes);CFRelease(timer);
     CGEventTapEnable(tap,true);
+    atomic_store(&s_tap_active,1);
+    atomic_store(&s_tap_needs_restart,0);
+    return 1;
+}
+static void capture_retry(CFRunLoopTimerRef timer,void *ctx){
+    (void)timer;(void)ctx;
+    if(tap)return;
+    /* Preflight only queries TCC; it never prompts from the background. */
+    if(!AXIsProcessTrusted()||!CGPreflightListenEventAccess())return;
+    if(capture_install()){
+        hop_log(HOP_LOG_INFO,"capture: event tap installed after permission grant; no restart required");
+        if(s_retry_timer){CFRunLoopTimerInvalidate(s_retry_timer);CFRelease(s_retry_timer);s_retry_timer=NULL;}
+        s_retry_failures=0;
+        return;
+    }
+    /* Granted but still refused: TCC is pinned to an old process identity. */
+    if(++s_retry_failures==3){
+        atomic_store(&s_tap_needs_restart,1);
+        hop_log(HOP_LOG_WARN,"capture: permissions report granted but event tap is refused; restart the HopDesk background");
+    }
+}
+void mac_capture_init(void){
+    s_input_mode = g_mac.cfg.input_mode & HOP_INPUT_MODES;
+    if(capture_install())return;
+    hop_log(HOP_LOG_ERROR,"capture: waiting for Accessibility (Device Control) and Input Monitoring permissions; will retry automatically");
+    mac_check_input_permissions();
+    if(!s_retry_timer){
+        s_retry_timer=CFRunLoopTimerCreate(NULL,CFAbsoluteTimeGetCurrent()+2.0,2.0,0,0,capture_retry,NULL);
+        if(s_retry_timer)CFRunLoopAddTimer(CFRunLoopGetMain(),s_retry_timer,kCFRunLoopCommonModes);
+    }
 }

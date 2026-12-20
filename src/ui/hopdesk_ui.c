@@ -66,6 +66,13 @@ static float next_refresh_interval(void) {
                 break;
         }
     }
+    if (g_ui.model.permissions_known &&
+        (!g_ui.model.permission_post || !g_ui.model.permission_listen ||
+         !g_ui.model.permission_accessibility ||
+         (g_ui.model.capture_known && !g_ui.model.capture_active)))
+        return 1.0f; /* reflect a grant in System Settings within a second */
+    if (g_ui.model.autostart_state == HOPDESK_UI_AUTOSTART_NEEDS_APPROVAL)
+        return 1.0f;
     return 2.0f;
 }
 

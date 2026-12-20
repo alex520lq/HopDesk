@@ -79,6 +79,10 @@ void ui_action_reconnect(void);
 
 void ui_trigger_permission_action(int action);
 void ui_draw_permissions_card(cui_ctx *ui);
+void ui_draw_permission_row(cui_ctx *ui, const char *title, const char *desc, int known, int ok,
+                            const char *button, const char *icon, int action);
+void ui_draw_capture_row(cui_ctx *ui);
+void ui_draw_permission_tools(cui_ctx *ui);
 
 /* Top-level pages */
 void ui_draw_overview(cui_ctx *ui);

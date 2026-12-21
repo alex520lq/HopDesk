@@ -1,5 +1,6 @@
 /* Settings tabs: Connection & Appearance, Audio, and Transfer & Clipboard. */
 #include "ui_internal.h"
+#include <stdio.h>
 
 static const char *const k_theme_icons[] = {
     CUI_ICON_MONITOR, CUI_ICON_SUN, CUI_ICON_MOON
@@ -207,6 +208,140 @@ void ui_draw_settings_audio(cui_ctx *ui) {
                     ui_trigger_permission_action(HOPDESK_UI_PERM_SCREEN_AUDIO);
                 }
 #endif
+            }
+        }
+
+        cui_card(ui, .width = CUI_FILL, .pad = 16, .gap = 12) {
+            int stream_vol = g_ui.model.audio_volume_pct;
+            if (stream_vol < 0) stream_vol = 0;
+            if (stream_vol > 200) stream_vol = 200;
+            if (stream_vol > 0) g_ui.settings.audio_last_nonzero_vol = stream_vol;
+            else if (g_ui.settings.audio_last_nonzero_vol <= 0) g_ui.settings.audio_last_nonzero_vol = 100;
+
+            cui_row(ui, .width = CUI_FILL, .justify = CUI_JUSTIFY_BETWEEN, .align = CUI_ALIGN_CENTER) {
+                ui_draw_heading_with_help(ui, T(AUDIO_VOL_CARD_TITLE), 3, "help-audio-vol", T(AUDIO_VOL_CARD_TIP));
+                cui_badge_ex(ui, stream_vol == 0 ? T(AUDIO_VOL_MUTED) : T(AUDIO_VOL_ACTIVE),
+                    &(cui_badge_opts){.tone = stream_vol == 0 ? CUI_TONE_WARNING : CUI_TONE_SUCCESS, .dot = true});
+            }
+
+            /* 1) HopDesk stream volume (0-200%, 0% = mute) */
+            cui_column(ui, .width = CUI_FILL, .gap = 6) {
+                char stream_val[32];
+                float stream_f = (float)stream_vol;
+                snprintf(stream_val, sizeof(stream_val), "%d%%", stream_vol);
+                cui_row(ui, .width = CUI_FILL, .justify = CUI_JUSTIFY_BETWEEN, .align = CUI_ALIGN_CENTER, .gap = 8) {
+                    cui_text(ui, T(AUDIO_VOL_STREAM_LABEL));
+                    cui_row(ui, .gap = 8, .align = CUI_ALIGN_CENTER) {
+                        cui_badge_ex(ui, stream_vol == 0 ? T(AUDIO_VOL_MUTED) : stream_val,
+                            &(cui_badge_opts){.tone = stream_vol == 0 ? CUI_TONE_WARNING : CUI_TONE_INFO, .size = CUI_SIZE_SM});
+                        if (cui_button_ex(ui, stream_vol == 0 ? T(AUDIO_VOL_BTN_UNMUTE) : T(AUDIO_VOL_BTN_MUTE),
+                                &(cui_button_opts){
+                                    .variant = stream_vol == 0 ? CUI_BUTTON_PRIMARY : CUI_BUTTON_OUTLINE,
+                                    .size = CUI_SIZE_SM,
+                                    .icon = stream_vol == 0 ? CUI_ICON_VOLUME_2 : CUI_ICON_VOLUME_X,
+                                    .disabled = !g_ui.ops || !g_ui.ops->set_audio_volume
+                                })) {
+                            int target = stream_vol == 0 ? g_ui.settings.audio_last_nonzero_vol : 0;
+                            g_ui.model.audio_volume_pct = target;
+                            if (g_ui.ops && g_ui.ops->set_audio_volume) g_ui.ops->set_audio_volume(target);
+                        }
+                    }
+                }
+                if (cui_slider_ex(ui, "##hopdesk-stream-vol", &stream_f, 0.0f, 200.0f, &(cui_slider_opts){
+                        .step = 1.0f,
+                        .show_value = true,
+                        .format = "%.0f%%",
+                        .width = CUI_FILL,
+                        .disabled = !g_ui.ops || !g_ui.ops->set_audio_volume
+                    })) {
+                    int next = (int)(stream_f + 0.5f);
+                    if (next < 0) next = 0;
+                    if (next > 200) next = 200;
+                    if (next != g_ui.model.audio_volume_pct) {
+                        g_ui.model.audio_volume_pct = next;
+                        if (next > 0) g_ui.settings.audio_last_nonzero_vol = next;
+                        if (g_ui.ops && g_ui.ops->set_audio_volume) g_ui.ops->set_audio_volume(next);
+                    }
+                }
+            }
+
+            cui_separator(ui);
+
+            /* 2) Receiver system volume (0-100% + mute, synced over control channel) */
+            {
+                const int target_remote = g_ui.settings.audio_dir != 2;
+                const int connected = g_ui.model.connected != 0;
+                const int known = target_remote ? (connected && g_ui.model.peer_sys_vol_known) : 1;
+                const int supported = target_remote ? (known && g_ui.model.peer_sys_vol_supported)
+                                                    : (g_ui.model.local_sys_vol_supported != 0);
+                int sys_pct = target_remote ? g_ui.model.peer_sys_vol_pct : g_ui.model.local_sys_vol_pct;
+                int sys_muted = target_remote ? g_ui.model.peer_sys_vol_muted : g_ui.model.local_sys_vol_muted;
+                if (sys_pct < 0) sys_pct = 0;
+                if (sys_pct > 100) sys_pct = 100;
+                float sys_f = (float)sys_pct;
+                char sys_title[160];
+                char sys_val[32];
+                const char *target_name = target_remote
+                    ? (g_ui.model.peer_label[0] ? g_ui.model.peer_label : T(AUDIO_VOL_TARGET_PEER))
+                    : T(AUDIO_VOL_TARGET_LOCAL);
+                snprintf(sys_title, sizeof(sys_title), T(AUDIO_VOL_SYS_LABEL), target_name);
+                snprintf(sys_val, sizeof(sys_val), "%d%%", sys_pct);
+
+                cui_column(ui, .width = CUI_FILL, .gap = 6) {
+                    cui_row(ui, .width = CUI_FILL, .justify = CUI_JUSTIFY_BETWEEN, .align = CUI_ALIGN_CENTER, .gap = 8) {
+                        cui_text(ui, sys_title);
+                        cui_row(ui, .gap = 8, .align = CUI_ALIGN_CENTER) {
+                            if (!supported) {
+                                const char *reason = target_remote
+                                    ? (!connected ? T(AUDIO_VOL_SYS_DISCONNECTED)
+                                                  : (!known ? T(AUDIO_VOL_SYS_LEGACY) : T(AUDIO_VOL_SYS_UNSUPPORTED)))
+                                    : T(AUDIO_VOL_SYS_UNSUPPORTED);
+                                cui_badge_ex(ui, reason, &(cui_badge_opts){.tone = CUI_TONE_NEUTRAL, .size = CUI_SIZE_SM});
+                            } else {
+                                cui_badge_ex(ui, sys_muted ? T(AUDIO_VOL_MUTED) : sys_val,
+                                    &(cui_badge_opts){.tone = sys_muted ? CUI_TONE_WARNING : CUI_TONE_INFO, .size = CUI_SIZE_SM});
+                                if (cui_button_ex(ui, sys_muted ? T(AUDIO_VOL_BTN_UNMUTE) : T(AUDIO_VOL_BTN_MUTE),
+                                        &(cui_button_opts){
+                                            .variant = sys_muted ? CUI_BUTTON_PRIMARY : CUI_BUTTON_OUTLINE,
+                                            .size = CUI_SIZE_SM,
+                                            .icon = sys_muted ? CUI_ICON_VOLUME_2 : CUI_ICON_VOLUME_X,
+                                            .disabled = !g_ui.ops || !g_ui.ops->set_sys_volume
+                                        })) {
+                                    int next_mute = sys_muted ? 0 : 1;
+                                    if (target_remote) g_ui.model.peer_sys_vol_muted = next_mute;
+                                    else g_ui.model.local_sys_vol_muted = next_mute;
+                                    if (g_ui.ops && g_ui.ops->set_sys_volume)
+                                        g_ui.ops->set_sys_volume(target_remote, sys_pct, 1, next_mute);
+                                }
+                            }
+                        }
+                    }
+                    if (cui_slider_ex(ui, "##hopdesk-sys-vol", &sys_f, 0.0f, 100.0f, &(cui_slider_opts){
+                            .step = 1.0f,
+                            .show_value = true,
+                            .format = "%.0f%%",
+                            .width = CUI_FILL,
+                            .disabled = !supported || !g_ui.ops || !g_ui.ops->set_sys_volume
+                        })) {
+                        int next = (int)(sys_f + 0.5f);
+                        if (next < 0) next = 0;
+                        if (next > 100) next = 100;
+                        if (next != sys_pct) {
+                            if (target_remote) {
+                                g_ui.model.peer_sys_vol_pct = next;
+                                if (next > 0) g_ui.model.peer_sys_vol_muted = 0;
+                            } else {
+                                g_ui.model.local_sys_vol_pct = next;
+                                if (next > 0) g_ui.model.local_sys_vol_muted = 0;
+                            }
+                            if (g_ui.ops && g_ui.ops->set_sys_volume)
+                                g_ui.ops->set_sys_volume(target_remote, next, 0, 0);
+                        }
+                    }
+                    if (!supported && known) {
+                        cui_muted(ui, T(AUDIO_VOL_SYS_UNSUPPORTED_HINT));
+                    }
+                }
             }
         }
 

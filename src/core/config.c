@@ -311,6 +311,10 @@ static const hop_config_spec k_specs[] = {
       20, 2000, NULL, "120",
       "Maximum wait for a single audio packet send before dropping link (ms)",
       CFG_FIELD(audio_send_limit_ms) },
+    { "audio_volume_pct", NULL, "audio", HOP_CFG_INT, HOP_CFG_APPLY_HOT, 0,
+      0, 200, NULL, "100",
+      "HopDesk audio stream volume percentage (0-200, 0=mute)",
+      CFG_FIELD(audio_volume_pct) },
 
     /* ---- Clipboard Policy ---- */
     { "clip_text", NULL, "clipboard", HOP_CFG_BOOL, HOP_CFG_APPLY_HOT, 0,
@@ -482,6 +486,7 @@ void hop_config_defaults(hop_config *c) {
     c->audio_keepalive_ms    = 1000;
     c->audio_peer_timeout_ms = 3000;
     c->audio_send_limit_ms   = 120;
+    c->audio_volume_pct      = 100;
 
     c->clip_text        = 1;
     c->clip_image       = 1;

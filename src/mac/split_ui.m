@@ -381,6 +381,72 @@ void split_ui_get_audio_status(hop_audio_status *out) {
     }
 }
 
+int split_ui_set_audio_volume(int volume_pct) {
+    if (volume_pct < 0) volume_pct = 0;
+    if (volume_pct > 200) volume_pct = 200;
+    g_mac.cfg.audio_volume_pct = volume_pct;
+    if (!s_splitUI) {
+        net_apply_audio_volume(volume_pct, 1);
+        return 1;
+    }
+    split_ipc_query q = {.index = volume_pct};
+    return action(SPLIT_IPC_AUDIO_VOLUME_SET, &q);
+}
+
+int split_ui_set_sys_volume(int remote, int volume_pct, int set_mute, int muted) {
+    if (volume_pct < 0) volume_pct = 0;
+    if (volume_pct > 100) volume_pct = 100;
+    if (!s_splitUI) {
+        if (remote) {
+            net_send_sys_volume_set(volume_pct, set_mute, muted);
+            return 1;
+        }
+        int ok = hop_native_sys_volume_set(volume_pct, set_mute, muted);
+        net_send_sys_volume_report();
+        return ok;
+    }
+    split_ipc_query q = {
+        .direction = remote ? 1 : 0,
+        .state = set_mute ? 1 : 0,
+        .newest = muted ? 1 : 0,
+        .index = volume_pct
+    };
+    return action(SPLIT_IPC_SYS_VOLUME_SET, &q);
+}
+
+void split_ui_get_volume_state(int *audio_vol_pct,
+                               int *local_sup, int *local_pct, int *local_muted,
+                               int *peer_known, int *peer_sup, int *peer_pct, int *peer_muted) {
+    if (!s_splitUI) {
+        hop_sys_volume_state local_sv = hop_native_sys_volume_get();
+        if (audio_vol_pct) *audio_vol_pct = hop_audio_get_volume();
+        if (local_sup) *local_sup = local_sv.supported;
+        if (local_pct) *local_pct = local_sv.volume_pct;
+        if (local_muted) *local_muted = local_sv.muted;
+        net_get_peer_sys_volume(peer_known, peer_sup, peer_pct, peer_muted);
+        return;
+    }
+    if (!s_agentAvailable) {
+        if (audio_vol_pct) *audio_vol_pct = g_mac.cfg.audio_volume_pct;
+        if (local_sup) *local_sup = 0;
+        if (local_pct) *local_pct = 0;
+        if (local_muted) *local_muted = 0;
+        if (peer_known) *peer_known = 0;
+        if (peer_sup) *peer_sup = 0;
+        if (peer_pct) *peer_pct = 0;
+        if (peer_muted) *peer_muted = 0;
+        return;
+    }
+    if (audio_vol_pct) *audio_vol_pct = s_status.audio_volume_pct;
+    if (local_sup) *local_sup = s_status.local_sys_vol_supported;
+    if (local_pct) *local_pct = s_status.local_sys_vol_pct;
+    if (local_muted) *local_muted = s_status.local_sys_vol_muted;
+    if (peer_known) *peer_known = s_status.peer_sys_vol_known;
+    if (peer_sup) *peer_sup = s_status.peer_sys_vol_supported;
+    if (peer_pct) *peer_pct = s_status.peer_sys_vol_pct;
+    if (peer_muted) *peer_muted = s_status.peer_sys_vol_muted;
+}
+
 int split_ui_cancel_task(hop_xfer_task_id id) {
     if (!s_splitUI) return xfer_cancel_task(id);
     split_ipc_query query = {.id = id};
@@ -479,8 +545,8 @@ typedef struct { int32_t count, total; } legacy_split_ipc_list;
 static uint32_t s_legacy_version;
 static int legacy_open_exchange(split_ipc_operation operation, const void *query,
                                 size_t query_size, uint64_t deadline, size_t *payload_size) {
-    static const uint32_t versions[5] = {8u, 7u, 5u, 3u, 2u};
-    for (size_t i = 0; i < 5; ++i) {
+    static const uint32_t versions[6] = {9u, 8u, 7u, 5u, 3u, 2u};
+    for (size_t i = 0; i < 6; ++i) {
         uint32_t version = versions[i];
         int fd = connect_agent(deadline);
         if (fd < 0) return -1;
@@ -513,7 +579,8 @@ static int legacy_agent_available(void) {
     int ok = (size == sizeof(status) ||
               (s_legacy_version == 5 && size == 16 * sizeof(int32_t) + HOP_NAME_MAX) ||
               (s_legacy_version == 7 && size == 16 * sizeof(int32_t) + HOP_NAME_MAX + 192) ||
-              (s_legacy_version == 8 && size == SPLIT_IPC_STATUS_V8_SIZE)) &&
+              (s_legacy_version == 8 && size == SPLIT_IPC_STATUS_V8_SIZE) ||
+              (s_legacy_version == 9 && size == SPLIT_IPC_STATUS_V9_SIZE)) &&
         copy_socket(fd, &status, sizeof(status), 0, deadline);
     close(fd);
     return ok && status.pid > 0;

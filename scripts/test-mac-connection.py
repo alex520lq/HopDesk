@@ -55,4 +55,4 @@ with tempfile.TemporaryDirectory(prefix='hopdesk-mac-tcp-') as directory:
     fixture = fixture.replace('@PRODUCTION@', actual)
     run(work, 'mac_client_loopback', fixture,
         ['src/core/protocol.c', 'src/core/config.c', 'src/core/session.c', 'src/core/clock.c',
-         'src/core/xfer_validate.c', 'src/core/crc32.c'], objc=True)
+         'src/core/xfer_validate.c', 'src/core/crc32.c', 'src/core/audio_protocol.c'], objc=True)

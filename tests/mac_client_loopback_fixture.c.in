@@ -7,6 +7,7 @@
 #endif
 #import <Foundation/NSObject.h>
 #include "hop.h"
+#include "audio_protocol.h"
 #include <assert.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -52,6 +53,11 @@ int net_is_disconnected(void);
 void net_apply_input_mode(unsigned, unsigned, int);
 void net_apply_audio_mode(unsigned, int, int);
 static int hop_audio_set_mode(const hop_config *cfg, unsigned mode){(void)cfg;(void)mode;return 1;}
+static void hop_audio_set_volume(int volume_pct){(void)volume_pct;}
+typedef struct { int supported, volume_pct, muted; } hop_sys_volume_state;
+static hop_sys_volume_state hop_native_sys_volume_get(void){hop_sys_volume_state s={1,50,0};return s;}
+static int hop_native_sys_volume_set(int v,int sm,int m){(void)v;(void)sm;(void)m;return 1;}
+void net_send_sys_volume_report(void);
 void hop_log(hop_log_level level,const char *fmt,...){(void)level;(void)fmt;}
 int hop_watchdog_begin(const char *name,unsigned timeout){(void)name;(void)timeout;return 0;}
 void hop_watchdog_end(int ticket){(void)ticket;}

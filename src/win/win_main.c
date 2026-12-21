@@ -160,8 +160,52 @@ int win_apply_hot_config(const hop_config *next) {
     } else if (next_input == prev_input) {
         win_send_capabilities(0);
     }
+    hop_audio_set_volume(g_app.cfg.audio_volume_pct);
     ui_refresh(&g_app);
     return hop_audio_set_mode(&g_app.cfg, g_app.cfg.audio_mode);
+}
+
+void win_apply_audio_volume(int volume_pct, int persist) {
+    if (volume_pct < 0) volume_pct = 0;
+    if (volume_pct > 200) volume_pct = 200;
+    g_app.cfg.audio_volume_pct = volume_pct;
+    hop_audio_set_volume(volume_pct);
+    if (persist && g_app.config_path[0]) {
+        hop_config saved = g_app.cfg;
+        (void)hop_config_load(&saved, g_app.config_path);
+        saved.audio_volume_pct = volume_pct;
+        (void)hop_config_save_atomic(&saved, g_app.config_path);
+    }
+    ui_refresh(&g_app);
+}
+
+void win_send_sys_volume_report(void) {
+    if (!g_app.net || !net_server_has_client(g_app.net)) return;
+    hop_sys_volume_state st = hop_native_sys_volume_get();
+    hop_sys_volume_msg msg = {
+        HOP_SYS_VOL_OP_REPORT,
+        st.volume_pct,
+        (st.supported ? HOP_SYS_VOL_SUPPORTED : 0u) |
+        (st.muted ? HOP_SYS_VOL_MUTED : 0u)
+    };
+    uint8_t payload[HOP_SYS_VOL_PAYLOAD_SIZE];
+    hop_sys_volume_encode(payload, &msg);
+    (void)net_server_send(g_app.net, HOP_MSG_AUDIO_VOLUME, payload, sizeof(payload));
+}
+
+void win_send_sys_volume_set(int volume_pct, int set_mute, int muted) {
+    if (!g_app.net || !net_server_has_client(g_app.net)) return;
+    if (volume_pct < 0) volume_pct = 0;
+    if (volume_pct > 100) volume_pct = 100;
+    hop_sys_volume_msg msg = {
+        HOP_SYS_VOL_OP_SET,
+        volume_pct,
+        (set_mute ? HOP_SYS_VOL_SET_MUTE : 0u) |
+        (muted ? HOP_SYS_VOL_MUTED : 0u)
+    };
+    uint8_t payload[HOP_SYS_VOL_PAYLOAD_SIZE];
+    hop_sys_volume_encode(payload, &msg);
+    (void)net_server_send(g_app.net, HOP_MSG_AUDIO_VOLUME, payload, sizeof(payload));
 }
 
 static void on_link(int up) {
@@ -173,14 +217,23 @@ static void on_link(int up) {
         g_app.peer_capabilities_known = 0;
         g_app.peer_input_mode = 0;
         g_app.peer_audio_mode = 0;
+        g_app.peer_sys_vol_known = 0;
+        g_app.peer_sys_vol_supported = 0;
+        g_app.peer_sys_vol_pct = 0;
+        g_app.peer_sys_vol_muted = 0;
         if (up == 2 && g_app.state == HOP_LINK_SHARING) capture_set_sharing(0);
         if (g_app.state == HOP_LINK_DOWN) g_app.state = HOP_LINK_LOCAL;
         win_send_capabilities_ex(0u, sync_audio ? HOP_CAP_FLAG_AUDIO_SYNC : 0u);
+        win_send_sys_volume_report();
     } else {
         s_audio_sync_on_connect = 0;
         g_app.peer_capabilities_known = 0;
         g_app.peer_input_mode = 0;
         g_app.peer_audio_mode = 0;
+        g_app.peer_sys_vol_known = 0;
+        g_app.peer_sys_vol_supported = 0;
+        g_app.peer_sys_vol_pct = 0;
+        g_app.peer_sys_vol_muted = 0;
         g_app.peer_name[0] = '\0';
         win_inject_reset();
         if (g_app.state == HOP_LINK_SHARING) capture_set_sharing(0);
@@ -263,6 +316,26 @@ static void on_recv(hop_recv *r) {
         case HOP_MSG_CAPABILITIES:
             on_capabilities(r->data, r->len);
             break;
+        case HOP_MSG_AUDIO_VOLUME: {
+            hop_sys_volume_msg msg;
+            if (hop_sys_volume_decode(r->data, r->len, &msg)) {
+                if (msg.op == HOP_SYS_VOL_OP_REPORT) {
+                    g_app.peer_sys_vol_supported = (msg.flags & HOP_SYS_VOL_SUPPORTED) != 0;
+                    g_app.peer_sys_vol_pct = msg.volume_pct;
+                    g_app.peer_sys_vol_muted = (msg.flags & HOP_SYS_VOL_MUTED) != 0;
+                    g_app.peer_sys_vol_known = 1;
+                    ui_refresh(&g_app);
+                } else if (msg.op == HOP_SYS_VOL_OP_SET) {
+                    (void)hop_native_sys_volume_set(msg.volume_pct,
+                                                    (msg.flags & HOP_SYS_VOL_SET_MUTE) != 0,
+                                                    (msg.flags & HOP_SYS_VOL_MUTED) != 0);
+                    win_send_sys_volume_report();
+                } else if (msg.op == HOP_SYS_VOL_OP_QUERY) {
+                    win_send_sys_volume_report();
+                }
+            }
+            break;
+        }
         case HOP_MSG_EDGE_LEAVE:
             if (r->len >= 1 && (g_app.cfg.input_mode & HOP_INPUT_MOUSE) &&
                 g_app.state == HOP_LINK_SHARING)
@@ -696,6 +769,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE prev, LPWSTR cmd, int show) {
     clip_init(g_app.hwnd);
     if(g_app.cfg.input_mode & HOP_INPUT_MOUSE) capture_init(&g_app);
     if(g_app.cfg.input_mode & HOP_INPUT_KEYBOARD) kbd_init(&g_app);
+    hop_audio_set_volume(g_app.cfg.audio_volume_pct);
     if(!hop_audio_set_mode(&g_app.cfg,g_app.cfg.audio_mode))
         hop_log(HOP_LOG_WARN,"audio: unable to start configured audio mode %u",g_app.cfg.audio_mode);
     int split_started = win_split_agent_start(g_app.hwnd);

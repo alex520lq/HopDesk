@@ -142,6 +142,7 @@ static int settings_build_config(hop_config *out) {
     out->input_mode = (s->provide_mouse ? HOP_INPUT_MOUSE : 0u) |
                       (s->provide_keyboard ? HOP_INPUT_KEYBOARD : 0u);
     out->audio_mode = ui_audio_dir_to_mode(s->audio_dir);
+    out->audio_volume_pct = g_ui.model.audio_volume_pct;
     out->audio_keepalive_ms = (int)s->audio_keepalive_ms;
     out->audio_peer_timeout_ms = (int)s->audio_peer_timeout_ms;
     out->audio_send_limit_ms = (int)s->audio_send_limit_ms;

@@ -29,6 +29,11 @@ int split_ui_cancel_task(hop_xfer_task_id id);
 int split_ui_retry_file(uint32_t batch, int index);
 int split_ui_set_audio_mode(unsigned mode);
 void split_ui_get_audio_status(hop_audio_status *out);
+int split_ui_set_audio_volume(int volume_pct);
+int split_ui_set_sys_volume(int remote, int volume_pct, int set_mute, int muted);
+void split_ui_get_volume_state(int *audio_vol_pct,
+                               int *local_sup, int *local_pct, int *local_muted,
+                               int *peer_known, int *peer_sup, int *peer_pct, int *peer_muted);
 int split_ui_set_input_mode(unsigned mode);
 void split_ui_get_capabilities(unsigned *local_input, unsigned *peer_input,
                                unsigned *peer_audio, int *peer_known,

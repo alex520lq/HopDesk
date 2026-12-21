@@ -92,6 +92,14 @@ typedef struct hopdesk_ui_model {
     unsigned audio_requested;
     unsigned audio_active;
     unsigned audio_unavailable;
+    int audio_volume_pct; /* 0..200, 0=mute */
+    int local_sys_vol_supported;
+    int local_sys_vol_pct;
+    int local_sys_vol_muted;
+    int peer_sys_vol_known;
+    int peer_sys_vol_supported;
+    int peer_sys_vol_pct;
+    int peer_sys_vol_muted;
     unsigned peer_input_mode;
     unsigned peer_audio_mode;
     int peer_capabilities_known;
@@ -142,6 +150,8 @@ typedef struct hopdesk_ui_ops {
     void (*apply_lang)(int ui_lang, int persist);
     void (*set_input_mode)(unsigned input_mode);
     void (*set_audio_mode)(unsigned audio_mode);
+    void (*set_audio_volume)(int volume_pct);
+    void (*set_sys_volume)(int remote, int volume_pct, int set_mute, int muted);
     int (*set_autostart)(int enabled);
     int (*permission_action)(int action);
 } hopdesk_ui_ops;

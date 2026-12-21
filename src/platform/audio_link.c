@@ -67,6 +67,27 @@ static hop_config s_cfg;
 static hop_audio_status s_status;
 static uint64_t s_revision;
 static int s_worker;
+static int s_volume_pct = 100;
+
+static int clamp_volume(int volume_pct) {
+    if (volume_pct < 0) return 0;
+    if (volume_pct > 200) return 200;
+    return volume_pct;
+}
+
+void hop_audio_set_volume(int volume_pct) {
+    lock_state();
+    s_volume_pct = clamp_volume(volume_pct);
+    s_cfg.audio_volume_pct = s_volume_pct;
+    unlock_state();
+}
+
+int hop_audio_get_volume(void) {
+    lock_state();
+    int v = s_volume_pct;
+    unlock_state();
+    return v;
+}
 
 typedef struct {
     audio_socket socket;
@@ -242,6 +263,8 @@ static int transmit(const audio_connection *c, hop_native_audio *audio, unsigned
                 return 0;
             }
             if (!frames && now - *sent < keepalive_ms) return 1;
+            if (frames > 0)
+                hop_audio_scale_pcm(pcm, (unsigned)frames * 2u, hop_audio_get_volume());
             hop_audio_header(wire, frames ? rate : 0, (unsigned)frames);
             p->size = HOP_AUDIO_HEADER_SIZE + (unsigned)frames * HOP_AUDIO_FRAME_BYTES;
             p->offset = 0;
@@ -261,7 +284,6 @@ static int transmit(const audio_connection *c, hop_native_audio *audio, unsigned
 static int receive(const audio_connection *c, hop_native_audio *audio, unsigned directions,
                    audio_packet *p, uint64_t *received, uint64_t now) {
     uint8_t *wire = (uint8_t *)p->wire;
-    const int16_t *pcm = p->wire + HOP_AUDIO_HEADER_SIZE / 2;
     for (unsigned part = 0; part < 8; ++part) {
         int body = p->offset >= HOP_AUDIO_HEADER_SIZE;
         unsigned end = body ? p->size : HOP_AUDIO_HEADER_SIZE;
@@ -277,9 +299,13 @@ static int receive(const audio_connection *c, hop_native_audio *audio, unsigned 
         }
         if (p->offset != p->size) continue;
         if (!current(c)) return 0;
-        if (p->frames && !hop_native_audio_play(audio, pcm, p->frames, p->rate)) {
-            mark_unavailable(c, HOP_AUDIO_PLAY);
-            return 0;
+        if (p->frames) {
+            int16_t *play_pcm = p->wire + HOP_AUDIO_HEADER_SIZE / 2;
+            hop_audio_scale_pcm(play_pcm, p->frames * 2u, hop_audio_get_volume());
+            if (!hop_native_audio_play(audio, play_pcm, p->frames, p->rate)) {
+                mark_unavailable(c, HOP_AUDIO_PLAY);
+                return 0;
+            }
         }
         *received = now;
         p->offset = 0;

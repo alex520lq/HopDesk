@@ -4,6 +4,7 @@
 #import <CoreAudio/AudioHardwareTapping.h>
 #import <CoreAudio/CATapDescription.h>
 #include "../platform/audio_link.h"
+#include <math.h>
 #include <stdatomic.h>
 #include <stdlib.h>
 #include <string.h>
@@ -258,4 +259,101 @@ void hop_native_audio_close(hop_native_audio *a) {
     stop_capture(a);
     stop_playback(a);
     free(a);
+}
+
+static AudioObjectID default_output_device(void) {
+    AudioObjectID device = kAudioObjectUnknown;
+    UInt32 size = sizeof(device);
+    AudioObjectPropertyAddress addr = {
+        kAudioHardwarePropertyDefaultOutputDevice,
+        kAudioObjectPropertyScopeGlobal,
+        kAudioObjectPropertyElementMain
+    };
+    if (AudioObjectGetPropertyData(kAudioObjectSystemObject, &addr, 0, NULL, &size, &device) != noErr)
+        return kAudioObjectUnknown;
+    return device;
+}
+
+hop_sys_volume_state hop_native_sys_volume_get(void) {
+    hop_sys_volume_state st = {0, 0, 0};
+    AudioObjectID device = default_output_device();
+    if (device == kAudioObjectUnknown) return st;
+
+    AudioObjectPropertyAddress vol_addr = {
+        kAudioHardwareServiceDeviceProperty_VirtualMainVolume,
+        kAudioDevicePropertyScopeOutput,
+        kAudioObjectPropertyElementMain
+    };
+    Boolean settable = false;
+    if (!AudioObjectHasProperty(device, &vol_addr) ||
+        AudioObjectIsPropertySettable(device, &vol_addr, &settable) != noErr ||
+        !settable) {
+        return st;
+    }
+    Float32 scalar = 0.0f;
+    UInt32 size = sizeof(scalar);
+    if (AudioObjectGetPropertyData(device, &vol_addr, 0, NULL, &size, &scalar) != noErr)
+        return st;
+    int pct = (int)lroundf(scalar * 100.0f);
+    if (pct < 0) pct = 0;
+    if (pct > 100) pct = 100;
+    st.supported = 1;
+    st.volume_pct = pct;
+
+    AudioObjectPropertyAddress mute_addr = {
+        kAudioDevicePropertyMute,
+        kAudioDevicePropertyScopeOutput,
+        kAudioObjectPropertyElementMain
+    };
+    UInt32 muted = 0;
+    size = sizeof(muted);
+    if (AudioObjectHasProperty(device, &mute_addr) &&
+        AudioObjectGetPropertyData(device, &mute_addr, 0, NULL, &size, &muted) == noErr) {
+        st.muted = muted ? 1 : 0;
+    }
+    return st;
+}
+
+int hop_native_sys_volume_set(int volume_pct, int set_mute, int muted) {
+    AudioObjectID device = default_output_device();
+    if (device == kAudioObjectUnknown) return 0;
+
+    AudioObjectPropertyAddress mute_addr = {
+        kAudioDevicePropertyMute,
+        kAudioDevicePropertyScopeOutput,
+        kAudioObjectPropertyElementMain
+    };
+    if (set_mute) {
+        Boolean settable = false;
+        if (!AudioObjectHasProperty(device, &mute_addr) ||
+            AudioObjectIsPropertySettable(device, &mute_addr, &settable) != noErr ||
+            !settable)
+            return 0;
+        UInt32 val = muted ? 1u : 0u;
+        return AudioObjectSetPropertyData(device, &mute_addr, 0, NULL, sizeof(val), &val) == noErr ? 1 : 0;
+    }
+
+    AudioObjectPropertyAddress vol_addr = {
+        kAudioHardwareServiceDeviceProperty_VirtualMainVolume,
+        kAudioDevicePropertyScopeOutput,
+        kAudioObjectPropertyElementMain
+    };
+    Boolean settable = false;
+    if (!AudioObjectHasProperty(device, &vol_addr) ||
+        AudioObjectIsPropertySettable(device, &vol_addr, &settable) != noErr ||
+        !settable)
+        return 0;
+    if (volume_pct < 0) volume_pct = 0;
+    if (volume_pct > 100) volume_pct = 100;
+    Float32 scalar = (Float32)volume_pct / 100.0f;
+    if (AudioObjectSetPropertyData(device, &vol_addr, 0, NULL, sizeof(scalar), &scalar) != noErr)
+        return 0;
+    if (volume_pct > 0 && AudioObjectHasProperty(device, &mute_addr)) {
+        Boolean mute_settable = false;
+        if (AudioObjectIsPropertySettable(device, &mute_addr, &mute_settable) == noErr && mute_settable) {
+            UInt32 unmute = 0u;
+            (void)AudioObjectSetPropertyData(device, &mute_addr, 0, NULL, sizeof(unmute), &unmute);
+        }
+    }
+    return 1;
 }

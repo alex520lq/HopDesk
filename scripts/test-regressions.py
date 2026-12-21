@@ -271,6 +271,13 @@ int main(void) {
     assert 'split_ui_set_audio_mode' in mac_ui
     assert 'hop_audio_reconcile' in (ROOT/'src/win/win_main.c').read_text(encoding='utf-8')
     assert 'hop_audio_reconcile' in (ROOT/'src/mac/net_client_protocol.inc').read_text(encoding='utf-8')
+    # Cross-platform HopDesk stream volume (0-200%) and synced receiver system volume (0-100%).
+    assert 'HOP_MSG_AUDIO_VOLUME' in (ROOT/'src/win/win_main.c').read_text(encoding='utf-8')
+    assert 'HOP_MSG_AUDIO_VOLUME' in (ROOT/'src/mac/net_client_protocol.inc').read_text(encoding='utf-8')
+    assert 'hop_native_sys_volume_get' in (ROOT/'src/win/audio.c').read_text(encoding='utf-8')
+    assert 'hop_native_sys_volume_get' in (ROOT/'src/mac/audio.m').read_text(encoding='utf-8')
+    assert 'hop_audio_scale_pcm' in (ROOT/'src/platform/audio_link.c').read_text(encoding='utf-8')
+    assert 'g_ui.ops->set_audio_volume' in ui and 'g_ui.ops->set_sys_volume' in ui
     # Cross-platform autostart switch and system permission actions.
     win_sys = (ROOT/'src/win/system_integration.c').read_text(encoding='utf-8')
     mac_sys = (ROOT/'src/mac/system_integration.m').read_text(encoding='utf-8')
@@ -1316,7 +1323,7 @@ int main(void){
     dispatch=dispatch.replace('dispatch_async(dispatch_get_main_queue(),^{mac_capture_return();});','mac_capture_return();')
     assert 'dispatch_async' not in dispatch
     fixture=(ROOT/'tests/dual_role_control_fixture.c.in').read_text(encoding='utf-8').replace('@DISPATCH@',dispatch)
-    run('dual_role_control',fixture,['src/core/protocol.c','src/core/session.c','src/core/clock.c','src/core/xfer_validate.c','src/core/crc32.c'],threads=True)
+    run('dual_role_control',fixture,['src/core/protocol.c','src/core/session.c','src/core/clock.c','src/core/xfer_validate.c','src/core/crc32.c','src/core/audio_protocol.c'],threads=True)
 
     # An unconfirmed ACK must force a fresh data channel before the same
     # batch/file ID is reused; the unresolved file remains the resume point.

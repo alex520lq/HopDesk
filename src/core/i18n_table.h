@@ -135,6 +135,8 @@ typedef enum {
     HOP_STR_OVERVIEW_BTN_DISP_WIN,
     HOP_STR_OVERVIEW_BTN_DISP_WAKE,
     HOP_STR_OVERVIEW_CARD_PERM_WARN,
+    HOP_STR_OVERVIEW_CARD_PERM_RESTART,
+    HOP_STR_OVERVIEW_BTN_PERM_DETAILS,
     HOP_STR_DEVICE_LOCAL,
     HOP_STR_DEVICE_PEER,
     HOP_STR_DEVICE_CARD_CONTROL,
@@ -233,6 +235,9 @@ typedef enum {
     HOP_STR_AUTOSTART_SWITCH,
     HOP_STR_AUTOSTART_TIP_WIN,
     HOP_STR_AUTOSTART_TIP_MAC,
+    HOP_STR_AUTOSTART_BADGE_APPROVAL,
+    HOP_STR_AUTOSTART_APPROVAL_HINT,
+    HOP_STR_AUTOSTART_BTN_LOGIN_ITEMS,
     HOP_STR_AUTOSTART_TOAST_ON,
     HOP_STR_AUTOSTART_TOAST_ON_BODY,
     HOP_STR_AUTOSTART_TOAST_OFF,
@@ -254,6 +259,26 @@ typedef enum {
     HOP_STR_PERM_BTN_LISTEN,
     HOP_STR_PERM_BTN_AUDIO,
     HOP_STR_PERM_BTN_CHECK,
+    HOP_STR_PERM_BTN_REVEAL,
+    HOP_STR_PERM_BTN_RESET,
+    HOP_STR_PERM_BTN_RESET_CONFIRM,
+    HOP_STR_PERM_BTN_RESTART_AGENT,
+    HOP_STR_PERM_STATE_GRANTED,
+    HOP_STR_PERM_STATE_MISSING,
+    HOP_STR_PERM_STATE_OPTIONAL,
+    HOP_STR_PERM_ROW_AX_TITLE,
+    HOP_STR_PERM_ROW_AX_DESC,
+    HOP_STR_PERM_ROW_LISTEN_TITLE,
+    HOP_STR_PERM_ROW_LISTEN_DESC,
+    HOP_STR_PERM_ROW_AUDIO_TITLE,
+    HOP_STR_PERM_ROW_AUDIO_DESC,
+    HOP_STR_PERM_ROW_CAPTURE_TITLE,
+    HOP_STR_PERM_ROW_CAPTURE_DESC,
+    HOP_STR_PERM_ROW_CAPTURE_DESC_RESTART,
+    HOP_STR_PERM_CAPTURE_ACTIVE,
+    HOP_STR_PERM_CAPTURE_WAITING,
+    HOP_STR_PERM_CAPTURE_RESTART,
+    HOP_STR_PERM_TIP_REPAIR,
     HOP_STR_PERM_BADGE_AX_OK,
     HOP_STR_PERM_BADGE_AX_NO,
     HOP_STR_PERM_BADGE_LISTEN_OK,
@@ -268,6 +293,16 @@ typedef enum {
     HOP_STR_PERM_TOAST_LISTEN_BODY,
     HOP_STR_PERM_TOAST_AUDIO_OK,
     HOP_STR_PERM_TOAST_AUDIO_BODY,
+    HOP_STR_PERM_TOAST_RESET_OK,
+    HOP_STR_PERM_TOAST_RESET_OK_BODY,
+    HOP_STR_PERM_TOAST_RESET_FAIL,
+    HOP_STR_PERM_TOAST_RESET_FAIL_BODY,
+    HOP_STR_PERM_TOAST_RESTART_OK,
+    HOP_STR_PERM_TOAST_RESTART_OK_BODY,
+    HOP_STR_PERM_TOAST_RESTART_BUSY,
+    HOP_STR_PERM_TOAST_RESTART_BUSY_BODY,
+    HOP_STR_PERM_TOAST_RESTART_FAIL,
+    HOP_STR_PERM_TOAST_RESTART_FAIL_BODY,
     HOP_STR_PERM_TOAST_OPEN_FAIL,
     HOP_STR_PERM_TOAST_OPEN_FAIL_BODY,
     HOP_STR_PERM_TOAST_ELEVATE_OK,
@@ -603,6 +638,8 @@ static const char *const k_hop_i18n[2][HOP_STR_COUNT] = {
         "切到 Windows", /* overview.btn.disp_win */
         "唤醒显示器", /* overview.btn.disp_wake */
         "键鼠权限待授权", /* overview.card.perm_warn */
+        "键鼠捕获需重启后台生效", /* overview.card.perm_restart */
+        "查看权限清单", /* overview.btn.perm_details */
         "本机设备", /* device.local */
         "对端设备", /* device.peer */
         "连接控制", /* device.card.control */
@@ -700,7 +737,10 @@ static const char *const k_hop_i18n[2][HOP_STR_COUNT] = {
         "开机自启动", /* autostart.card.title */
         "开机自动启动 HopDesk", /* autostart.switch */
         "写入当前用户启动项（HKCU\\...\\Run），登录 Windows 后静默驻留托盘，无需管理员权限。", /* autostart.tip.win */
-        "维护用户级 LaunchAgent（~/Library/LaunchAgents/com.hopdesk.agent.plist），登录 macOS 后静默启动后台；关闭不影响当前会话。", /* autostart.tip.mac */
+        "通过 macOS 系统登录项（SMAppService）注册后台启动，可在「系统设置 → 通用 → 登录项」直接管理；开启时会自动清理旧版 LaunchAgent。", /* autostart.tip.mac */
+        "待系统批准", /* autostart.badge.approval */
+        "请在「系统设置 → 通用 → 登录项与扩展」中允许 HopDesk 后台运行。", /* autostart.approval.hint */
+        "打开登录项设置", /* autostart.btn.login_items */
         "已开启开机自启动", /* autostart.toast.on */
         "下次登录系统时将自动在后台启动 HopDesk。", /* autostart.toast.on_body */
         "已关闭开机自启动", /* autostart.toast.off */
@@ -713,29 +753,59 @@ static const char *const k_hop_i18n[2][HOP_STR_COUNT] = {
         "键鼠权限已就绪", /* perm.badge.ready */
         "待授权", /* perm.badge.needed */
         "标准权限下可正常使用；如需控制任务管理器、安装程序或管理员窗口，请以管理员身份重启。防火墙放行允许局域网设备连入。", /* perm.tip.win */
-        "macOS 需「辅助功能」与「输入监控」以共享键鼠；发送本机系统声音另需「录屏与系统录音」权限。若更新后仍未生效，请移除旧条目后按下方路径重新添加。", /* perm.tip.mac */
+        "macOS 需「设备控制和数据访问（旧版称辅助功能）」与「输入监控」以共享键鼠；发送本机系统声音另需「录屏与系统录音」。授权后后台会自动恢复，若旧签名条目失效可使用下方修复或重启后台。", /* perm.tip.mac */
         "以管理员身份重启", /* perm.btn.elevate */
         "已是管理员权限", /* perm.btn.is_admin */
         "一键放行防火墙", /* perm.btn.fw_allow */
         "打开防火墙设置", /* perm.btn.fw_open */
-        "打开辅助功能", /* perm.btn.ax */
-        "打开输入监控", /* perm.btn.listen */
-        "打开系统录音设置", /* perm.btn.audio */
+        "打开设置", /* perm.btn.ax */
+        "打开设置", /* perm.btn.listen */
+        "打开设置", /* perm.btn.audio */
         "权限指引", /* perm.btn.check */
-        "辅助功能：已授权", /* perm.badge.ax_ok */
-        "辅助功能：未授权", /* perm.badge.ax_no */
+        "在访达中显示", /* perm.btn.reveal */
+        "修复权限记录", /* perm.btn.reset */
+        "再次点击确认重置", /* perm.btn.reset_confirm */
+        "重启后台", /* perm.btn.restart_agent */
+        "已授权", /* perm.state.granted */
+        "未授权", /* perm.state.missing */
+        "按需授权", /* perm.state.optional */
+        "设备控制和数据访问（旧版系统称「辅助功能」）", /* perm.row.ax.title */
+        "用于向本机投递远端键鼠事件，并允许跨设备输入控制。", /* perm.row.ax.desc */
+        "输入监控", /* perm.row.listen.title */
+        "用于检测屏幕边缘切屏与跨设备粘贴快捷键（Cmd+V）。", /* perm.row.listen.desc */
+        "录屏与系统录音", /* perm.row.audio.title */
+        "仅在启用「发送本机系统声音」时需要，未启用声音传输可忽略。", /* perm.row.audio.desc */
+        "后台键鼠捕获引擎", /* perm.row.capture.title */
+        "权限就绪后后台每 2 秒自动尝试建立事件捕获，通常无需重启。", /* perm.row.capture.desc */
+        "系统显示已授权但捕获仍被拒绝，通常是旧签名条目缓存导致，请重启后台或修复权限记录。", /* perm.row.capture.desc_restart */
+        "运行中", /* perm.capture.active */
+        "等待授权", /* perm.capture.waiting */
+        "需要重启后台", /* perm.capture.restart */
+        "「修复权限记录」会重置 HopDesk 的键鼠权限条目并重新发起授权，适合“开关已开但仍无效”的情况；「重启后台」会在无文件传输任务时安全重启后台进程。", /* perm.tip.repair */
+        "设备控制：已授权", /* perm.badge.ax_ok */
+        "设备控制：未授权", /* perm.badge.ax_no */
         "输入监控：已授权", /* perm.badge.listen_ok */
         "输入监控：未授权", /* perm.badge.listen_no */
-        "设备控制：已授权", /* perm.badge.post_ok */
-        "设备控制：未授权", /* perm.badge.post_no */
+        "事件投递：已授权", /* perm.badge.post_ok */
+        "事件投递：未授权", /* perm.badge.post_no */
         "系统录音：按需授权", /* perm.badge.audio_opt */
         "路径：%s", /* perm.path_label */
-        "已打开辅助功能设置", /* perm.toast.ax_ok */
-        "请在「隐私与安全性 → 辅助功能」中允许 HopDesk，授权后重启生效。", /* perm.toast.ax_body */
+        "已打开设备控制设置", /* perm.toast.ax_ok */
+        "请在「隐私与安全性 → 设备控制和数据访问（旧版称辅助功能）」中允许 HopDesk，授权后将自动生效。", /* perm.toast.ax_body */
         "已打开输入监控设置", /* perm.toast.listen_ok */
-        "请在「隐私与安全性 → 输入监控」中允许 HopDesk，授权后重启生效。", /* perm.toast.listen_body */
+        "请在「隐私与安全性 → 输入监控」中允许 HopDesk，授权后将自动生效。", /* perm.toast.listen_body */
         "已打开录屏与系统录音设置", /* perm.toast.audio_ok */
         "请在「录屏与系统录音」中允许 HopDesk，以启用 macOS 系统声音发送。", /* perm.toast.audio_body */
+        "已重置 HopDesk 权限记录", /* perm.toast.reset_ok */
+        "已清除旧的键鼠权限记录并打开系统设置，请重新开启 HopDesk 开关。", /* perm.toast.reset_ok_body */
+        "权限记录重置失败", /* perm.toast.reset_fail */
+        "无法调用 tccutil 重置权限，请在系统设置中手动移除旧条目后重新添加。", /* perm.toast.reset_fail_body */
+        "正在重启后台进程", /* perm.toast.restart_ok */
+        "后台进程正在安全重启，几秒内将自动重连并刷新权限状态。", /* perm.toast.restart_ok_body */
+        "当前有文件传输任务", /* perm.toast.restart_busy */
+        "为避免中断传输，请等待当前传输完成或取消后再重启后台。", /* perm.toast.restart_busy_body */
+        "无法重启后台进程", /* perm.toast.restart_fail */
+        "当前未检测到可重启的独立后台进程，请从菜单栏退出后重新打开 HopDesk。", /* perm.toast.restart_fail_body */
         "无法打开系统设置", /* perm.toast.open_fail */
         "请手动打开系统设置并授予 HopDesk 对应权限。", /* perm.toast.open_fail_body */
         "请确认管理员授权", /* perm.toast.elevate_ok */
@@ -1067,6 +1137,8 @@ static const char *const k_hop_i18n[2][HOP_STR_COUNT] = {
         "To Windows", /* overview.btn.disp_win */
         "Wake Display", /* overview.btn.disp_wake */
         "Input Permissions Required", /* overview.card.perm_warn */
+        "Restart Background to Apply Permissions", /* overview.card.perm_restart */
+        "Permission Checklist", /* overview.btn.perm_details */
         "This Device", /* device.local */
         "Peer Device", /* device.peer */
         "Connection Control", /* device.card.control */
@@ -1164,7 +1236,10 @@ static const char *const k_hop_i18n[2][HOP_STR_COUNT] = {
         "Startup", /* autostart.card.title */
         "Launch HopDesk at Sign-In", /* autostart.switch */
         "Writes a per-user startup entry (HKCU\\...\\Run) to start silently in the system tray at Windows sign-in without UAC.", /* autostart.tip.win */
-        "Manages ~/Library/LaunchAgents/com.hopdesk.agent.plist to start the background agent silently at macOS login without disrupting your current session.", /* autostart.tip.mac */
+        "Registers a macOS Login Item (SMAppService) manageable under System Settings -> General -> Login Items. Enabling automatically cleans up legacy LaunchAgent plists.", /* autostart.tip.mac */
+        "Approval Required", /* autostart.badge.approval */
+        "Allow HopDesk in System Settings -> General -> Login Items & Extensions.", /* autostart.approval.hint */
+        "Open Login Items", /* autostart.btn.login_items */
         "Autostart Enabled", /* autostart.toast.on */
         "HopDesk will start silently in the background on your next sign-in.", /* autostart.toast.on_body */
         "Autostart Disabled", /* autostart.toast.off */
@@ -1177,29 +1252,59 @@ static const char *const k_hop_i18n[2][HOP_STR_COUNT] = {
         "Permissions Ready", /* perm.badge.ready */
         "Action Needed", /* perm.badge.needed */
         "Standard mode works for normal apps. Restart as Administrator via UAC to control Task Manager or elevated windows. Firewall rule allows LAN peer connections.", /* perm.tip.win */
-        "macOS requires Accessibility and Input Monitoring for input sharing, plus Screen & System Audio Recording to send local audio. If stale after an update, remove the old entry and re-add using the path below.", /* perm.tip.mac */
+        "macOS requires Device Control / Accessibility and Input Monitoring for input sharing, plus Screen & System Audio Recording to send local audio. Capture recovers automatically after granting; use Repair or Restart Background if a stale signature blocks it.", /* perm.tip.mac */
         "Restart as Admin", /* perm.btn.elevate */
         "Running as Admin", /* perm.btn.is_admin */
         "Allow in Firewall", /* perm.btn.fw_allow */
         "Firewall Settings", /* perm.btn.fw_open */
-        "Accessibility", /* perm.btn.ax */
-        "Input Monitoring", /* perm.btn.listen */
-        "System Audio", /* perm.btn.audio */
+        "Open Settings", /* perm.btn.ax */
+        "Open Settings", /* perm.btn.listen */
+        "Open Settings", /* perm.btn.audio */
         "Permission Guide", /* perm.btn.check */
-        "Accessibility: OK", /* perm.badge.ax_ok */
-        "Accessibility: Off", /* perm.badge.ax_no */
+        "Reveal in Finder", /* perm.btn.reveal */
+        "Repair Permissions", /* perm.btn.reset */
+        "Click Again to Reset", /* perm.btn.reset_confirm */
+        "Restart Background", /* perm.btn.restart_agent */
+        "Granted", /* perm.state.granted */
+        "Not Granted", /* perm.state.missing */
+        "Optional", /* perm.state.optional */
+        "Device Control & Data Access (Accessibility)", /* perm.row.ax.title */
+        "Required to inject remote mouse and keyboard input on this Mac.", /* perm.row.ax.desc */
+        "Input Monitoring", /* perm.row.listen.title */
+        "Required to detect screen-edge switching and cross-device paste (Cmd+V).", /* perm.row.listen.desc */
+        "Screen & System Audio Recording", /* perm.row.audio.title */
+        "Only needed when sending this Mac's system audio; optional otherwise.", /* perm.row.audio.desc */
+        "Background Input Capture Engine", /* perm.row.capture.title */
+        "Retries automatically every 2 seconds once permissions are granted; no restart needed.", /* perm.row.capture.desc */
+        "Permissions report granted but capture is still refused, likely due to a stale TCC entry. Restart the background or repair permissions.", /* perm.row.capture.desc_restart */
+        "Active", /* perm.capture.active */
+        "Waiting for Access", /* perm.capture.waiting */
+        "Restart Required", /* perm.capture.restart */
+        "Repair resets HopDesk's input TCC entries (via tccutil) and re-opens Settings for stale grants. Restart Background safely restarts the agent when no transfers are active.", /* perm.tip.repair */
+        "Device Control: OK", /* perm.badge.ax_ok */
+        "Device Control: Off", /* perm.badge.ax_no */
         "Input Monitoring: OK", /* perm.badge.listen_ok */
         "Input Monitoring: Off", /* perm.badge.listen_no */
-        "Event Control: OK", /* perm.badge.post_ok */
-        "Event Control: Off", /* perm.badge.post_no */
+        "Event Post: OK", /* perm.badge.post_ok */
+        "Event Post: Off", /* perm.badge.post_no */
         "System Audio: Optional", /* perm.badge.audio_opt */
         "Path: %s", /* perm.path_label */
-        "Opened Accessibility Settings", /* perm.toast.ax_ok */
-        "Enable HopDesk under Privacy & Security -> Accessibility, then restart.", /* perm.toast.ax_body */
+        "Opened Device Control / Accessibility Settings", /* perm.toast.ax_ok */
+        "Enable HopDesk under Privacy & Security -> Device Control / Accessibility; it activates automatically.", /* perm.toast.ax_body */
         "Opened Input Monitoring Settings", /* perm.toast.listen_ok */
-        "Enable HopDesk under Privacy & Security -> Input Monitoring, then restart.", /* perm.toast.listen_body */
+        "Enable HopDesk under Privacy & Security -> Input Monitoring; it activates automatically.", /* perm.toast.listen_body */
         "Opened Screen & System Audio Settings", /* perm.toast.audio_ok */
         "Enable HopDesk to allow capturing macOS system audio.", /* perm.toast.audio_body */
+        "Permission Entries Reset", /* perm.toast.reset_ok */
+        "Cleared stale TCC records and opened Settings. Re-enable HopDesk to finish.", /* perm.toast.reset_ok_body */
+        "Permission Reset Failed", /* perm.toast.reset_fail */
+        "Could not run tccutil. Remove the old HopDesk entry manually in System Settings and re-add it.", /* perm.toast.reset_fail_body */
+        "Restarting Background Agent", /* perm.toast.restart_ok */
+        "The background agent is restarting and will reconnect shortly.", /* perm.toast.restart_ok_body */
+        "File Transfer in Progress", /* perm.toast.restart_busy */
+        "Wait for active transfers to finish or cancel them before restarting the background agent.", /* perm.toast.restart_busy_body */
+        "Cannot Restart Background Agent", /* perm.toast.restart_fail */
+        "No standalone background agent is available to restart. Quit HopDesk from the menu bar and relaunch it.", /* perm.toast.restart_fail_body */
         "Cannot Open System Settings", /* perm.toast.open_fail */
         "Open System Settings -> Privacy & Security manually and grant HopDesk access.", /* perm.toast.open_fail_body */
         "Confirm UAC Prompt", /* perm.toast.elevate_ok */

@@ -23,6 +23,7 @@ STAGE="$INSTALL_DIR/.HopDesk.app.staging.$$"
 DOMAIN="gui/$(id -u)"
 AGENT_PLIST="$HOME/Library/LaunchAgents/com.hopdesk.agent.plist"
 AGENT_WAS_LOADED=0
+LOGIN_AGENT_LOADED=0
 
 cleanup() {
   rm -rf "$STAGE"
@@ -75,6 +76,9 @@ if [[ -n "$SIGN_ID" && "$SIGN_ID" != "-" ]]; then
 fi
 
 if [[ "${HOPDESK_SKIP_STOP:-0}" != "1" ]]; then
+  if /bin/launchctl print "$DOMAIN/com.hopdesk.login-agent" >/dev/null 2>&1; then
+    LOGIN_AGENT_LOADED=1
+  fi
   if /bin/launchctl print "$DOMAIN/com.hopdesk.agent" >/dev/null 2>&1; then
     AGENT_WAS_LOADED=1
     /bin/launchctl bootout "$DOMAIN/com.hopdesk.agent" 2>/dev/null || true
@@ -123,6 +127,10 @@ if [[ -z "$SIGN_ID" ]]; then
   echo "Note: ad-hoc signature used; if Accessibility or Input Monitoring stops working, remove old HopDesk entries and re-add $DEST."
 fi
 
-if [[ "${HOPDESK_NO_LAUNCH:-0}" != "1" && "$AGENT_WAS_LOADED" != "1" ]]; then
+if [[ "$LOGIN_AGENT_LOADED" == "1" && "${HOPDESK_SKIP_STOP:-0}" != "1" ]]; then
+  /bin/launchctl kickstart -k "$DOMAIN/com.hopdesk.login-agent" 2>/dev/null || true
+fi
+
+if [[ "${HOPDESK_NO_LAUNCH:-0}" != "1" && "$AGENT_WAS_LOADED" != "1" && "$LOGIN_AGENT_LOADED" != "1" ]]; then
   /usr/bin/open "$DEST"
 fi

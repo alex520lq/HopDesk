@@ -41,7 +41,27 @@ enum {
     HOPDESK_UI_PERM_SCREEN_AUDIO = 3,
     HOPDESK_UI_PERM_ELEVATE = 4,
     HOPDESK_UI_PERM_FIREWALL_ALLOW = 5,
-    HOPDESK_UI_PERM_FIREWALL_OPEN = 6
+    HOPDESK_UI_PERM_FIREWALL_OPEN = 6,
+    /* macOS permission tools (shown only when advertised in permission_tools) */
+    HOPDESK_UI_PERM_REVEAL_APP = 7,
+    HOPDESK_UI_PERM_RESET_TCC = 8,
+    HOPDESK_UI_PERM_RESTART_AGENT = 9,
+    HOPDESK_UI_PERM_LOGIN_ITEMS = 10
+};
+
+/* permission_tools bits: platform advertises which extra actions it handles. */
+#define HOPDESK_UI_TOOL_REVEAL_APP    (1u << 0)
+#define HOPDESK_UI_TOOL_RESET_TCC     (1u << 1)
+#define HOPDESK_UI_TOOL_RESTART_AGENT (1u << 2)
+#define HOPDESK_UI_TOOL_LOGIN_ITEMS   (1u << 3)
+
+/* permission_action results */
+#define HOPDESK_UI_ACTION_BUSY (-1)
+
+enum {
+    HOPDESK_UI_AUTOSTART_OFF = 0,
+    HOPDESK_UI_AUTOSTART_ON = 1,
+    HOPDESK_UI_AUTOSTART_NEEDS_APPROVAL = 2
 };
 
 typedef struct hopdesk_ui_model {
@@ -60,8 +80,14 @@ typedef struct hopdesk_ui_model {
     int permission_listen;
     int permission_accessibility;
     int permission_elevated;
+    /* Event tap state reported by the background process (macOS). */
+    int capture_known;
+    int capture_active;
+    int capture_needs_restart;
+    unsigned permission_tools;
     int autostart_supported;
     int autostart_enabled;
+    int autostart_state; /* HOPDESK_UI_AUTOSTART_*; platforms may leave OFF/ON only */
     char app_path[512];
     unsigned audio_requested;
     unsigned audio_active;

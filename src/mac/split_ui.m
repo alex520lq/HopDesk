@@ -270,6 +270,13 @@ int split_ui_get_input_permissions(int *post, int *listen, int *accessibility) {
     return 1;
 }
 
+int split_ui_get_capture_state(int *active, int *needs_restart) {
+    if (!s_splitUI || !s_agentAvailable) return 0;
+    if (active) *active = s_status.capture_active;
+    if (needs_restart) *needs_restart = s_status.capture_needs_restart;
+    return 1;
+}
+
 int split_ui_data_connected(void) {
     return s_splitUI ? s_agentAvailable && s_status.data : xfer_connected();
 }
@@ -472,8 +479,8 @@ typedef struct { int32_t count, total; } legacy_split_ipc_list;
 static uint32_t s_legacy_version;
 static int legacy_open_exchange(split_ipc_operation operation, const void *query,
                                 size_t query_size, uint64_t deadline, size_t *payload_size) {
-    static const uint32_t versions[4] = {7u, 5u, 3u, 2u};
-    for (size_t i = 0; i < 4; ++i) {
+    static const uint32_t versions[5] = {8u, 7u, 5u, 3u, 2u};
+    for (size_t i = 0; i < 5; ++i) {
         uint32_t version = versions[i];
         int fd = connect_agent(deadline);
         if (fd < 0) return -1;
@@ -505,7 +512,8 @@ static int legacy_agent_available(void) {
     legacy_split_ipc_status status = {0};
     int ok = (size == sizeof(status) ||
               (s_legacy_version == 5 && size == 16 * sizeof(int32_t) + HOP_NAME_MAX) ||
-              (s_legacy_version == 7 && size == 16 * sizeof(int32_t) + HOP_NAME_MAX + 192)) &&
+              (s_legacy_version == 7 && size == 16 * sizeof(int32_t) + HOP_NAME_MAX + 192) ||
+              (s_legacy_version == 8 && size == SPLIT_IPC_STATUS_V8_SIZE)) &&
         copy_socket(fd, &status, sizeof(status), 0, deadline);
     close(fd);
     return ok && status.pid > 0;
@@ -581,6 +589,34 @@ static BOOL start_agent_job(void) {
     NSString *domain = [NSString stringWithFormat:@"gui/%u", getuid()];
     return launchctl(@[@"bootstrap", domain, file]) ||
            launchctl(@[@"kickstart", [domain stringByAppendingString:@"/com.hopdesk.split-agent"]]);
+}
+
+/* Restart the background so a fresh process re-reads TCC. The agent refuses to
+ * stop while it owns transfer tasks; never force it. Main thread. */
+int split_ui_restart_agent(void) {
+    if (!s_splitUI) return 0;
+    split_ipc_result res = {0};
+    int reached = 0;
+    if (!exchange_payload(SPLIT_IPC_STOP, NULL, 0, &res, sizeof(res), &reached)) {
+        if (reached) return -1;
+    } else if (!res.result) {
+        return -1; /* busy: active transfers */
+    }
+    hop_log(HOP_LOG_INFO, "split ui: restarting background agent for permission refresh");
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+        uint64_t stop_deadline = hop_monotonic_ms() + 3000;
+        while (split_ui_agent_available() && hop_monotonic_ms() < stop_deadline)
+            usleep(50000);
+        BOOL started = start_agent_job();
+        uint64_t deadline = hop_monotonic_ms() + 5000;
+        while (started && !split_ui_agent_available() && hop_monotonic_ms() < deadline)
+            usleep(50000);
+        int up = split_ui_agent_available();
+        hop_log(up ? HOP_LOG_INFO : HOP_LOG_ERROR, "split ui: background agent restart %s",
+                up ? "completed" : "failed");
+        dispatch_async(dispatch_get_main_queue(), ^{ main_ui_refresh(); });
+    });
+    return 1;
 }
 
 @interface HopDeskSplitDelegate : NSObject <NSApplicationDelegate>

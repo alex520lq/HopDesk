@@ -100,7 +100,10 @@ void ui_draw_settings_connection(cui_ctx *ui) {
                 }
             }
             if (g_ui.model.autostart_supported) {
-                bool autostart_on = g_ui.model.autostart_enabled != 0;
+                int autostart_state = g_ui.model.autostart_state ? g_ui.model.autostart_state
+                    : (g_ui.model.autostart_enabled ? HOPDESK_UI_AUTOSTART_ON : HOPDESK_UI_AUTOSTART_OFF);
+                bool autostart_on = autostart_state != HOPDESK_UI_AUTOSTART_OFF;
+                const int needs_approval = autostart_state == HOPDESK_UI_AUTOSTART_NEEDS_APPROVAL;
 #ifdef _WIN32
                 const char *autostart_tip = T(AUTOSTART_TIP_WIN);
 #else
@@ -109,8 +112,11 @@ void ui_draw_settings_connection(cui_ctx *ui) {
                 cui_card(ui, .width = CUI_FILL, .pad = 16, .gap = 10) {
                     cui_row(ui, .width = CUI_FILL, .justify = CUI_JUSTIFY_BETWEEN, .align = CUI_ALIGN_CENTER) {
                         ui_draw_heading_with_help(ui, T(AUTOSTART_CARD_TITLE), 3, "help-autostart", autostart_tip);
-                        cui_badge_ex(ui, autostart_on ? T(STATUS_ON) : T(STATUS_DISABLED),
-                            &(cui_badge_opts){.tone = autostart_on ? CUI_TONE_SUCCESS : CUI_TONE_NEUTRAL, .dot = true});
+                        cui_badge_ex(ui, needs_approval ? T(AUTOSTART_BADGE_APPROVAL)
+                                                        : (autostart_on ? T(STATUS_ON) : T(STATUS_DISABLED)),
+                            &(cui_badge_opts){.tone = needs_approval ? CUI_TONE_WARNING
+                                                                     : (autostart_on ? CUI_TONE_SUCCESS : CUI_TONE_NEUTRAL),
+                                              .dot = true});
                     }
                     if (cui_switch(ui, T(AUTOSTART_SWITCH), &autostart_on)) {
                         if (g_ui.ops && g_ui.ops->set_autostart) {
@@ -123,6 +129,16 @@ void ui_draw_settings_connection(cui_ctx *ui) {
                                 ui_toast(T(AUTOSTART_TOAST_FAIL), T(AUTOSTART_TOAST_FAIL_BODY), CUI_TONE_WARNING);
                             }
                         }
+                    }
+                    if (needs_approval) cui_muted(ui, T(AUTOSTART_APPROVAL_HINT));
+                    if ((g_ui.model.permission_tools & HOPDESK_UI_TOOL_LOGIN_ITEMS) &&
+                        cui_button_ex(ui, T(AUTOSTART_BTN_LOGIN_ITEMS), &(cui_button_opts){
+                            .variant = needs_approval ? CUI_BUTTON_PRIMARY : CUI_BUTTON_OUTLINE,
+                            .size = CUI_SIZE_SM,
+                            .icon = CUI_ICON_EXTERNAL_LINK,
+                            .disabled = !g_ui.ops || !g_ui.ops->permission_action
+                        })) {
+                        ui_trigger_permission_action(HOPDESK_UI_PERM_LOGIN_ITEMS);
                     }
                 }
             }

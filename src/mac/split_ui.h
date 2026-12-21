@@ -15,6 +15,8 @@ void split_ui_refresh_connection(int *connected, int *sharing);
 int split_ui_data_connected(void);
 int split_ui_is_disconnected(void);
 int split_ui_get_input_permissions(int *post, int *listen, int *accessibility);
+int split_ui_get_capture_state(int *active, int *needs_restart); /* 0 when agent state unknown */
+int split_ui_restart_agent(void); /* 1 restarting, -1 busy (transfers), 0 unavailable */
 void split_ui_get_status_pair(hop_xfer_status_pair *out);
 int split_ui_get_transfer_state(split_ipc_transfer_state *out);
 int split_ui_get_tasks(hop_xfer_task_snapshot *out, int capacity, int *total, uint64_t *revision);

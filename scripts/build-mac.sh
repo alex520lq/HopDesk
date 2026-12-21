@@ -72,7 +72,7 @@ CUI_PLATFORM_M="$CUI_ROOT/src/platform/cui_app_cocoa.m"
 UI_C=$(find "$ROOT/src/ui" -type f -name '*.c' -print | sort)
 if [ -z "$CORE$MAC_C$MAC_M$UI_C" ]; then echo "No HopDesk source files found." >&2; exit 1; fi
 INC="$ROOT/src/core"
-FRAMEWORKS="-framework Cocoa -framework ApplicationServices -framework CoreGraphics -framework IOKit -framework CoreAudio -framework AudioToolbox -framework QuartzCore -framework OpenGL -framework Metal"
+FRAMEWORKS="-framework Cocoa -framework ApplicationServices -framework CoreGraphics -framework IOKit -framework CoreAudio -framework AudioToolbox -framework QuartzCore -framework OpenGL -framework Metal -framework ServiceManagement"
 # shellcheck disable=SC2086
 clang -O2 -Wall -Wextra -fobjc-arc -DCUI_METAL -include "$VERSION_HEADER" -I "$INC" -I "$CUI_ROOT/include" -I "$CUI_ROOT/src" -o "$MACOS/HopDesk" $CORE $PLATFORM $UI_C $MAC_C $MAC_M $CUI_CORE $CUI_RENDER_C $CUI_PLATFORM_C $CUI_RENDER_M $CUI_PLATFORM_M $FRAMEWORKS
 
@@ -96,6 +96,26 @@ cat > "$CONTENTS/Info.plist" <<PLIST
 </dict></plist>
 PLIST
 
+mkdir -p "$CONTENTS/Library/LaunchAgents"
+cat > "$CONTENTS/Library/LaunchAgents/com.hopdesk.login-agent.plist" <<AGENTPLIST
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+<key>Label</key><string>com.hopdesk.login-agent</string>
+<key>BundleProgram</key><string>Contents/MacOS/HopDesk</string>
+<key>ProgramArguments</key><array>
+<string>Contents/MacOS/HopDesk</string>
+<string>--agent</string>
+</array>
+<key>AssociatedBundleIdentifiers</key><array>
+<string>com.hopdesk.app</string>
+</array>
+<key>RunAtLoad</key><true/>
+<key>KeepAlive</key><dict><key>SuccessfulExit</key><false/></dict>
+<key>ThrottleInterval</key><integer>5</integer>
+</dict></plist>
+AGENTPLIST
+
 cp "$ROOT/scripts/update-macos.command" "$RESOURCES/update-macos.command"
 chmod +x "$RESOURCES/update-macos.command"
 
@@ -106,6 +126,7 @@ fi
 codesign --force --deep --sign "$SIGN_IDENTITY" "$APP"
 codesign --verify --deep --strict "$APP"
 plutil -lint "$CONTENTS/Info.plist"
+plutil -lint "$CONTENTS/Library/LaunchAgents/com.hopdesk.login-agent.plist"
 test -s "$RESOURCES/HopDesk.icns"
 test -s "$RESOURCES/hopdesk.png"
 test -x "$MACOS/HopDesk"

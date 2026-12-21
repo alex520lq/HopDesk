@@ -110,10 +110,12 @@ void ui_draw_overview(cui_ctx *ui) {
         }
 
         if (g_ui.model.display_status[0]) cui_text(ui, g_ui.model.display_status);
-        if (g_ui.model.permissions_known &&
-            (!g_ui.model.permission_post || !g_ui.model.permission_listen || !g_ui.model.permission_accessibility)) {
+        if ((g_ui.model.permissions_known &&
+             (!g_ui.model.permission_post || !g_ui.model.permission_listen || !g_ui.model.permission_accessibility)) ||
+            (g_ui.model.capture_known && g_ui.model.capture_needs_restart)) {
             cui_card(ui, .width = CUI_FILL, .pad = 16, .gap = 8) {
-                cui_heading(ui, T(OVERVIEW_CARD_PERM_WARN), 3);
+                cui_heading(ui, g_ui.model.capture_needs_restart ? T(OVERVIEW_CARD_PERM_RESTART)
+                                                                 : T(OVERVIEW_CARD_PERM_WARN), 3);
                 cui_row(ui, .width = CUI_FILL, .gap = 8, .wrap = true) {
                     cui_badge_ex(ui, g_ui.model.permission_post ? T(PERM_BADGE_POST_OK) : T(PERM_BADGE_POST_NO),
                         &(cui_badge_opts){.tone = g_ui.model.permission_post ? CUI_TONE_SUCCESS : CUI_TONE_WARNING});
@@ -138,12 +140,21 @@ void ui_draw_overview(cui_ctx *ui) {
                             .disabled = !g_ui.ops || !g_ui.ops->permission_action
                         }))
                         ui_trigger_permission_action(HOPDESK_UI_PERM_INPUT_MONITORING);
-                    if (cui_button_ex(ui, T(PERM_BTN_CHECK), &(cui_button_opts){
+                    if ((g_ui.model.permission_tools & HOPDESK_UI_TOOL_RESTART_AGENT) &&
+                        cui_button_ex(ui, T(PERM_BTN_RESTART_AGENT), &(cui_button_opts){
+                            .variant = g_ui.model.capture_needs_restart ? CUI_BUTTON_PRIMARY : CUI_BUTTON_SECONDARY,
+                            .size = CUI_SIZE_SM,
+                            .icon = CUI_ICON_REFRESH_CW,
+                            .disabled = !g_ui.ops || !g_ui.ops->permission_action
+                        }))
+                        ui_trigger_permission_action(HOPDESK_UI_PERM_RESTART_AGENT);
+                    if (cui_button_ex(ui, T(OVERVIEW_BTN_PERM_DETAILS), &(cui_button_opts){
                             .variant = CUI_BUTTON_OUTLINE,
                             .size = CUI_SIZE_SM,
-                            .disabled = !g_ui.ops || !g_ui.ops->request_permissions
-                        }) && g_ui.ops && g_ui.ops->request_permissions)
-                        g_ui.ops->request_permissions();
+                            .icon = CUI_ICON_SHIELD
+                        })) {
+                        ui_open_settings_tab(0);
+                    }
                 }
             }
         }

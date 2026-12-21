@@ -299,8 +299,109 @@ void ui_trigger_permission_action(int action) {
         case HOPDESK_UI_PERM_FIREWALL_OPEN:
             if (!ok) ui_toast(T(PERM_TOAST_FW_OPEN_FAIL), T(PERM_TOAST_FW_OPEN_FAIL_BODY), CUI_TONE_WARNING);
             break;
+        case HOPDESK_UI_PERM_REVEAL_APP:
+            if (!ok) ui_toast(T(PERM_TOAST_OPEN_FAIL), T(PERM_TOAST_OPEN_FAIL_BODY), CUI_TONE_WARNING);
+            break;
+        case HOPDESK_UI_PERM_RESET_TCC:
+            ui_toast(ok ? T(PERM_TOAST_RESET_OK) : T(PERM_TOAST_RESET_FAIL),
+                     ok ? T(PERM_TOAST_RESET_OK_BODY) : T(PERM_TOAST_RESET_FAIL_BODY),
+                     ok ? CUI_TONE_INFO : CUI_TONE_WARNING);
+            break;
+        case HOPDESK_UI_PERM_RESTART_AGENT:
+            if (ok == HOPDESK_UI_ACTION_BUSY)
+                ui_toast(T(PERM_TOAST_RESTART_BUSY), T(PERM_TOAST_RESTART_BUSY_BODY), CUI_TONE_WARNING);
+            else
+                ui_toast(ok ? T(PERM_TOAST_RESTART_OK) : T(PERM_TOAST_RESTART_FAIL),
+                         ok ? T(PERM_TOAST_RESTART_OK_BODY) : T(PERM_TOAST_RESTART_FAIL_BODY),
+                         ok ? CUI_TONE_INFO : CUI_TONE_WARNING);
+            break;
+        case HOPDESK_UI_PERM_LOGIN_ITEMS:
+            if (!ok) ui_toast(T(PERM_TOAST_OPEN_FAIL), T(PERM_TOAST_OPEN_FAIL_BODY), CUI_TONE_WARNING);
+            break;
         default:
             break;
+    }
+}
+
+/* One checklist line: title + purpose, live status, and the action that fixes
+ * it. known=0 renders an "optional/unknown" neutral badge. */
+void ui_draw_permission_row(cui_ctx *ui, const char *title, const char *desc, int known, int ok,
+                            const char *button, const char *icon, int action) {
+    cui_column(ui, .width = CUI_FILL, .gap = 4) {
+        cui_row(ui, .width = CUI_FILL, .justify = CUI_JUSTIFY_BETWEEN, .align = CUI_ALIGN_CENTER, .gap = 12) {
+            cui_text(ui, title);
+            cui_row(ui, .gap = 8, .align = CUI_ALIGN_CENTER) {
+                cui_badge_ex(ui, !known ? T(PERM_STATE_OPTIONAL) : (ok ? T(PERM_STATE_GRANTED) : T(PERM_STATE_MISSING)),
+                    &(cui_badge_opts){.tone = !known ? CUI_TONE_NEUTRAL : (ok ? CUI_TONE_SUCCESS : CUI_TONE_WARNING),
+                                      .dot = true, .size = CUI_SIZE_SM});
+                if (cui_button_ex(ui, button, &(cui_button_opts){
+                        .variant = (known && !ok) ? CUI_BUTTON_PRIMARY : CUI_BUTTON_OUTLINE,
+                        .size = CUI_SIZE_SM,
+                        .icon = icon,
+                        .disabled = !g_ui.ops || !g_ui.ops->permission_action
+                    })) {
+                    ui_trigger_permission_action(action);
+                }
+            }
+        }
+        cui_muted(ui, desc);
+    }
+}
+
+/* Granted is not the same as working: show whether the background actually
+ * installed its event tap, and when only a restart can help. */
+void ui_draw_capture_row(cui_ctx *ui) {
+    const char *state;
+    cui_tone tone;
+    if (!g_ui.model.capture_known) return;
+    if (g_ui.model.capture_active) {
+        state = T(PERM_CAPTURE_ACTIVE); tone = CUI_TONE_SUCCESS;
+    } else if (g_ui.model.capture_needs_restart) {
+        state = T(PERM_CAPTURE_RESTART); tone = CUI_TONE_DANGER;
+    } else {
+        state = T(PERM_CAPTURE_WAITING); tone = CUI_TONE_WARNING;
+    }
+    cui_column(ui, .width = CUI_FILL, .gap = 4) {
+        cui_row(ui, .width = CUI_FILL, .justify = CUI_JUSTIFY_BETWEEN, .align = CUI_ALIGN_CENTER, .gap = 12) {
+            cui_text(ui, T(PERM_ROW_CAPTURE_TITLE));
+            cui_badge_ex(ui, state, &(cui_badge_opts){.tone = tone, .dot = true, .size = CUI_SIZE_SM});
+        }
+        cui_muted(ui, g_ui.model.capture_needs_restart ? T(PERM_ROW_CAPTURE_DESC_RESTART)
+                                                       : T(PERM_ROW_CAPTURE_DESC));
+    }
+}
+
+void ui_draw_permission_tools(cui_ctx *ui) {
+    const unsigned tools = g_ui.model.permission_tools;
+    const int can = g_ui.ops && g_ui.ops->permission_action;
+    if (!tools) return;
+    cui_separator(ui);
+    cui_row(ui, .width = CUI_FILL, .gap = 8, .wrap = true, .align = CUI_ALIGN_CENTER) {
+        if ((tools & HOPDESK_UI_TOOL_RESTART_AGENT) &&
+            cui_button_ex(ui, T(PERM_BTN_RESTART_AGENT), &(cui_button_opts){
+                .variant = g_ui.model.capture_needs_restart ? CUI_BUTTON_PRIMARY : CUI_BUTTON_SECONDARY,
+                .size = CUI_SIZE_SM, .icon = CUI_ICON_REFRESH_CW, .disabled = !can
+            })) {
+            ui_trigger_permission_action(HOPDESK_UI_PERM_RESTART_AGENT);
+        }
+        if ((tools & HOPDESK_UI_TOOL_REVEAL_APP) &&
+            cui_button_ex(ui, T(PERM_BTN_REVEAL), &(cui_button_opts){
+                .variant = CUI_BUTTON_OUTLINE, .size = CUI_SIZE_SM, .icon = CUI_ICON_FOLDER_OPEN, .disabled = !can
+            })) {
+            ui_trigger_permission_action(HOPDESK_UI_PERM_REVEAL_APP);
+        }
+        if ((tools & HOPDESK_UI_TOOL_RESET_TCC) && can &&
+            cui_confirm_button_ex(ui, T(PERM_BTN_RESET), &(cui_confirm_opts){
+                .confirm_label = T(PERM_BTN_RESET_CONFIRM),
+                .icon = CUI_ICON_ROTATE_CCW,
+                .variant = CUI_BUTTON_OUTLINE,
+                .size = CUI_SIZE_SM,
+                .timeout = 4.0f
+            })) {
+            ui_trigger_permission_action(HOPDESK_UI_PERM_RESET_TCC);
+        }
+        cui_spacer(ui);
+        ui_draw_help_hint(ui, "help-perm-repair", T(PERM_TIP_REPAIR));
     }
 }
 
@@ -315,7 +416,8 @@ void ui_draw_permissions_card(cui_ctx *ui) {
             int all_ok = g_ui.model.permissions_known &&
                          g_ui.model.permission_post &&
                          g_ui.model.permission_listen &&
-                         g_ui.model.permission_accessibility;
+                         g_ui.model.permission_accessibility &&
+                         (!g_ui.model.capture_known || g_ui.model.capture_active);
             ui_draw_heading_with_help(ui, T(PERM_CARD_TITLE), 3, "help-perm-mac", T(PERM_TIP_MAC));
             cui_badge_ex(ui, all_ok ? T(PERM_BADGE_READY) : T(PERM_BADGE_NEEDED),
                 &(cui_badge_opts){.tone = all_ok ? CUI_TONE_SUCCESS : CUI_TONE_WARNING, .dot = true});
@@ -350,43 +452,18 @@ void ui_draw_permissions_card(cui_ctx *ui) {
             }
         }
 #else
-        if (g_ui.model.permissions_known) {
-            cui_row(ui, .width = CUI_FILL, .gap = 6, .wrap = true) {
-                cui_badge_ex(ui, (g_ui.model.permission_accessibility && g_ui.model.permission_post) ? T(PERM_BADGE_AX_OK) : T(PERM_BADGE_AX_NO),
-                    &(cui_badge_opts){.tone = (g_ui.model.permission_accessibility && g_ui.model.permission_post) ? CUI_TONE_SUCCESS : CUI_TONE_WARNING, .size = CUI_SIZE_SM});
-                cui_badge_ex(ui, g_ui.model.permission_listen ? T(PERM_BADGE_LISTEN_OK) : T(PERM_BADGE_LISTEN_NO),
-                    &(cui_badge_opts){.tone = g_ui.model.permission_listen ? CUI_TONE_SUCCESS : CUI_TONE_WARNING, .size = CUI_SIZE_SM});
-                cui_badge_ex(ui, T(PERM_BADGE_AUDIO_OPT),
-                    &(cui_badge_opts){.tone = CUI_TONE_NEUTRAL, .size = CUI_SIZE_SM});
-            }
-        }
-        cui_row(ui, .width = CUI_FILL, .gap = 8, .wrap = true) {
-            if (cui_button_ex(ui, T(PERM_BTN_AX), &(cui_button_opts){
-                    .variant = (g_ui.model.permissions_known && (!g_ui.model.permission_accessibility || !g_ui.model.permission_post))
-                        ? CUI_BUTTON_PRIMARY : CUI_BUTTON_SECONDARY,
-                    .size = CUI_SIZE_SM,
-                    .icon = CUI_ICON_SHIELD,
-                    .disabled = !g_ui.ops || !g_ui.ops->permission_action
-                })) {
-                ui_trigger_permission_action(HOPDESK_UI_PERM_ACCESSIBILITY);
-            }
-            if (cui_button_ex(ui, T(PERM_BTN_LISTEN), &(cui_button_opts){
-                    .variant = (g_ui.model.permissions_known && !g_ui.model.permission_listen)
-                        ? CUI_BUTTON_PRIMARY : CUI_BUTTON_SECONDARY,
-                    .size = CUI_SIZE_SM,
-                    .icon = CUI_ICON_KEYBOARD,
-                    .disabled = !g_ui.ops || !g_ui.ops->permission_action
-                })) {
-                ui_trigger_permission_action(HOPDESK_UI_PERM_INPUT_MONITORING);
-            }
-            if (cui_button_ex(ui, T(PERM_BTN_AUDIO), &(cui_button_opts){
-                    .variant = CUI_BUTTON_OUTLINE,
-                    .size = CUI_SIZE_SM,
-                    .icon = CUI_ICON_VOLUME_2,
-                    .disabled = !g_ui.ops || !g_ui.ops->permission_action
-                })) {
-                ui_trigger_permission_action(HOPDESK_UI_PERM_SCREEN_AUDIO);
-            }
+        {
+            const int known = g_ui.model.permissions_known;
+            const int ax_ok = known && g_ui.model.permission_accessibility && g_ui.model.permission_post;
+            const int listen_ok = known && g_ui.model.permission_listen;
+            ui_draw_permission_row(ui, T(PERM_ROW_AX_TITLE), T(PERM_ROW_AX_DESC), known, ax_ok,
+                                   T(PERM_BTN_AX), CUI_ICON_SHIELD, HOPDESK_UI_PERM_ACCESSIBILITY);
+            ui_draw_permission_row(ui, T(PERM_ROW_LISTEN_TITLE), T(PERM_ROW_LISTEN_DESC), known, listen_ok,
+                                   T(PERM_BTN_LISTEN), CUI_ICON_KEYBOARD, HOPDESK_UI_PERM_INPUT_MONITORING);
+            ui_draw_capture_row(ui);
+            ui_draw_permission_row(ui, T(PERM_ROW_AUDIO_TITLE), T(PERM_ROW_AUDIO_DESC), 0, 0,
+                                   T(PERM_BTN_AUDIO), CUI_ICON_VOLUME_2, HOPDESK_UI_PERM_SCREEN_AUDIO);
+            ui_draw_permission_tools(ui);
         }
 #endif
         if (g_ui.model.app_path[0]) {

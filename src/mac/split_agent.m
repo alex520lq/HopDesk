@@ -247,7 +247,9 @@ static void serve(int fd) {
             .peer_input = (int32_t)peer_input,
             .peer_audio = (int32_t)peer_audio,
             .peer_caps_known = peer_known,
-            .protocol_mismatch = net_protocol_mismatch()
+            .protocol_mismatch = net_protocol_mismatch(),
+            .capture_active = mac_capture_active(),
+            .capture_needs_restart = mac_capture_needs_restart()
         };
         disp_switch_status(status.display_status, sizeof(status.display_status));
         snprintf(status.peer_name, sizeof(status.peer_name), "%s", peer_name);

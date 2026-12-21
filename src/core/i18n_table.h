@@ -344,6 +344,20 @@ typedef enum {
     HOP_STR_AUDIO_CH_IDLE,
     HOP_STR_AUDIO_TIP_WIN,
     HOP_STR_AUDIO_TIP_MAC,
+    HOP_STR_AUDIO_VOL_CARD_TITLE,
+    HOP_STR_AUDIO_VOL_CARD_TIP,
+    HOP_STR_AUDIO_VOL_ACTIVE,
+    HOP_STR_AUDIO_VOL_MUTED,
+    HOP_STR_AUDIO_VOL_STREAM_LABEL,
+    HOP_STR_AUDIO_VOL_SYS_LABEL,
+    HOP_STR_AUDIO_VOL_TARGET_LOCAL,
+    HOP_STR_AUDIO_VOL_TARGET_PEER,
+    HOP_STR_AUDIO_VOL_BTN_MUTE,
+    HOP_STR_AUDIO_VOL_BTN_UNMUTE,
+    HOP_STR_AUDIO_VOL_SYS_DISCONNECTED,
+    HOP_STR_AUDIO_VOL_SYS_LEGACY,
+    HOP_STR_AUDIO_VOL_SYS_UNSUPPORTED,
+    HOP_STR_AUDIO_VOL_SYS_UNSUPPORTED_HINT,
     HOP_STR_AUDIO_ADV_TITLE,
     HOP_STR_AUDIO_ADV_TIP,
     HOP_STR_AUDIO_FIELD_KEEPALIVE,
@@ -847,6 +861,20 @@ static const char *const k_hop_i18n[2][HOP_STR_COUNT] = {
         "通道空闲", /* audio.ch.idle */
         "Windows 使用进程回环采集系统声音（自动排除 HopDesk 自身播放），端口配置在「连接与外观」。", /* audio.tip.win */
         "macOS 发送系统声音需 macOS 14.2+ 并在「录屏与系统录音」授权；仅播放无需额外权限。", /* audio.tip.mac */
+        "音量控制", /* audio.vol.card.title */
+        "「HopDesk 传输音量」只缩放传声强度（0% 即静音，超过 100% 自动防削波）；「接收端系统音量」直接同步并调节播放声音那台设备的系统总音量，无需额外权限。", /* audio.vol.card.tip */
+        "正常输出", /* audio.vol.active */
+        "已静音", /* audio.vol.muted */
+        "HopDesk 传输音量（0–200%）", /* audio.vol.stream_label */
+        "接收端系统音量（%s）", /* audio.vol.sys_label */
+        "本机", /* audio.vol.target_local */
+        "对端", /* audio.vol.target_peer */
+        "静音", /* audio.vol.btn_mute */
+        "取消静音", /* audio.vol.btn_unmute */
+        "未连接", /* audio.vol.sys_disconnected */
+        "对端版本暂不支持", /* audio.vol.sys_legacy */
+        "输出设备不支持", /* audio.vol.sys_unsupported */
+        "当前默认输出设备（例如部分 HDMI/DP 显示器音频）不支持系统软件音量调节，可使用上方「HopDesk 传输音量」控制大小。", /* audio.vol.sys_unsupported_hint */
         "高级音频参数（心跳 / 超时 / 发送上限）", /* audio.adv.title */
         "修改后点击顶部「保存设置」即时热生效（断流超时须大于心跳间隔）。", /* audio.adv.tip */
         "心跳间隔", /* audio.field.keepalive */
@@ -1346,6 +1374,20 @@ static const char *const k_hop_i18n[2][HOP_STR_COUNT] = {
         "Stream Idle", /* audio.ch.idle */
         "Windows captures system audio via process loopback (excluding HopDesk itself). Audio port is configured under Connection.", /* audio.tip.win */
         "Sending system audio requires macOS 14.2+ and Screen & System Audio permission. Playing peer audio needs no extra permission.", /* audio.tip.mac */
+        "Volume Control", /* audio.vol.card.title */
+        "HopDesk Stream Volume scales only the forwarded audio (0% = mute, 100% = original, up to 200% = boost). Receiver System Volume directly reads and controls the master output volume of the receiving device with no extra permissions.", /* audio.vol.card.tip */
+        "Active", /* audio.vol.active */
+        "Muted", /* audio.vol.muted */
+        "HopDesk Stream Volume (0-200%)", /* audio.vol.stream_label */
+        "Receiver System Volume (%s)", /* audio.vol.sys_label */
+        "This Device", /* audio.vol.target_local */
+        "Peer", /* audio.vol.target_peer */
+        "Mute", /* audio.vol.btn_mute */
+        "Unmute", /* audio.vol.btn_unmute */
+        "Disconnected", /* audio.vol.sys_disconnected */
+        "Peer Update Needed", /* audio.vol.sys_legacy */
+        "Unsupported Device", /* audio.vol.sys_unsupported */
+        "The default output device (such as HDMI/DP display audio on macOS) does not support software master volume. Use HopDesk Stream Volume above instead.", /* audio.vol.sys_unsupported_hint */
         "Advanced Audio Parameters (Keepalive / Timeout / Limit)", /* audio.adv.title */
         "Click Save at top to apply live to the running audio worker (Timeout must exceed Keepalive).", /* audio.adv.tip */
         "Keepalive", /* audio.field.keepalive */

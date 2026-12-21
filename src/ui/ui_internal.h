@@ -19,6 +19,7 @@ typedef struct {
     char disp_win[16], disp_mac[16];
     int role, server_edge, client_edge, ui_theme, ui_lang, log_level, update_channel;
     int win_input_preset, mac_input_preset, audio_dir;
+    int audio_last_nonzero_vol;
     int tab;
     bool mac_cmd_open, audio_adv_open, shared_display, sleep_fallback;
     bool provide_mouse, provide_keyboard;

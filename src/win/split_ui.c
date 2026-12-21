@@ -18,7 +18,7 @@
 #ifndef PIPE_REJECT_REMOTE_CLIENTS
 #define PIPE_REJECT_REMOTE_CLIENTS 0x00000008
 #endif
-#define WIN_SPLIT_VERSION 9u
+#define WIN_SPLIT_VERSION 10u
 #define WIN_SPLIT_IO_MS 1500u
 #define WIN_SPLIT_ACTION_MS 5000u
 #define WIN_SPLIT_ADDR_TTL_MS 10000u
@@ -26,7 +26,8 @@
 #define WIN_CTRL_PIPE_NAME L"\\\\.\\pipe\\HopDesk.Control.v1"
 enum { IPC_SNAPSHOT = 1, IPC_SAVE, IPC_CANCEL, IPC_RETRY,
        IPC_RECONNECT, IPC_DISCONNECT, IPC_DISPLAY, IPC_UPDATE,
-       IPC_INPUT_MODE, IPC_AUDIO_MODE, IPC_AUTOSTART, IPC_PERM_ACTION,
+       IPC_INPUT_MODE, IPC_AUDIO_MODE, IPC_AUDIO_VOLUME, IPC_SYS_VOLUME,
+       IPC_AUTOSTART, IPC_PERM_ACTION,
        IPC_THEME, IPC_LANG, IPC_CLI_STATUS, IPC_CLI_CONFIG_GET, IPC_CLI_RELOAD };
 typedef struct {
     uint32_t version, op;
@@ -202,9 +203,29 @@ static void agent_snapshot(hopdesk_ui_model *model,
 
     {
         hop_audio_status audio = hop_audio_get_status();
+        hop_sys_volume_state local_sv = hop_native_sys_volume_get();
+        static int s_last_sv_init = 0, s_last_sv_sup = 0, s_last_sv_pct = 0, s_last_sv_muted = 0;
+        if (model->connected &&
+            (!s_last_sv_init || s_last_sv_sup != local_sv.supported ||
+             s_last_sv_pct != local_sv.volume_pct || s_last_sv_muted != local_sv.muted)) {
+            s_last_sv_init = 1;
+            s_last_sv_sup = local_sv.supported;
+            s_last_sv_pct = local_sv.volume_pct;
+            s_last_sv_muted = local_sv.muted;
+            win_send_sys_volume_report();
+        }
         model->audio_requested = audio.requested;
         model->audio_active = audio.active;
         model->audio_unavailable = audio.unavailable;
+        model->audio_volume_pct = hop_audio_get_volume();
+        model->config.audio_volume_pct = model->audio_volume_pct;
+        model->local_sys_vol_supported = local_sv.supported;
+        model->local_sys_vol_pct = local_sv.volume_pct;
+        model->local_sys_vol_muted = local_sv.muted;
+        model->peer_sys_vol_known = g_app.peer_sys_vol_known;
+        model->peer_sys_vol_supported = g_app.peer_sys_vol_supported;
+        model->peer_sys_vol_pct = g_app.peer_sys_vol_pct;
+        model->peer_sys_vol_muted = g_app.peer_sys_vol_muted;
     }
     xfer_get_status_pair(&model->transfer);
 
@@ -385,6 +406,31 @@ void win_split_agent_dispatch(void) {
             s_reply.result = 1;
         }
         break;
+    case IPC_AUDIO_VOLUME:
+        if (s_request.action >= 0 && s_request.action <= 200) {
+            if (!s_agent_config_loaded) {
+                s_agent_config = g_app.cfg;
+                (void)hop_config_load(&s_agent_config, g_app.config_path);
+                s_agent_config_loaded = 1;
+            }
+            s_agent_config.audio_volume_pct = s_request.action;
+            win_apply_audio_volume(s_request.action, 1);
+            s_reply.result = 1;
+        }
+        break;
+    case IPC_SYS_VOLUME: {
+        int remote = (s_request.index & 1) != 0;
+        int set_mute = (s_request.index & 2) != 0;
+        int muted = (s_request.index & 4) != 0;
+        if (remote) {
+            win_send_sys_volume_set(s_request.action, set_mute, muted);
+            s_reply.result = 1;
+        } else {
+            s_reply.result = hop_native_sys_volume_set(s_request.action, set_mute, muted) ? 1 : 0;
+            win_send_sys_volume_report();
+        }
+        break;
+    }
     case IPC_AUTOSTART:
         s_reply.result = win_autostart_set_enabled(s_request.action != 0) ? 1 : 0;
         break;
@@ -763,6 +809,21 @@ int win_split_set_input_mode(unsigned input_mode) {
 }
 int win_split_set_audio_mode(unsigned audio_mode) {
     ipc_request r = {0}; r.op = IPC_AUDIO_MODE; r.action = (int32_t)(audio_mode & HOP_AUDIO_MODES);
+    return client_call(&r, NULL, 0, NULL);
+}
+int win_split_set_audio_volume(int volume_pct) {
+    if (volume_pct < 0) volume_pct = 0;
+    if (volume_pct > 200) volume_pct = 200;
+    ipc_request r = {0}; r.op = IPC_AUDIO_VOLUME; r.action = (int32_t)volume_pct;
+    return client_call(&r, NULL, 0, NULL);
+}
+int win_split_set_sys_volume(int remote, int volume_pct, int set_mute, int muted) {
+    if (volume_pct < 0) volume_pct = 0;
+    if (volume_pct > 100) volume_pct = 100;
+    ipc_request r = {0};
+    r.op = IPC_SYS_VOLUME;
+    r.action = (int32_t)volume_pct;
+    r.index = (remote ? 1 : 0) | (set_mute ? 2 : 0) | (muted ? 4 : 0);
     return client_call(&r, NULL, 0, NULL);
 }
 int win_split_set_autostart(int enabled) {

@@ -6,6 +6,7 @@
 #include <audioclientactivationparams.h>
 #endif
 #include <mmdeviceapi.h>
+#include <endpointvolume.h>
 #include <stdlib.h>
 #include <string.h>
 #include "../platform/audio_link.h"
@@ -21,6 +22,7 @@ DEFINE_GUID(IID_IAudioRenderClient, 0xf294acfc, 0x3146, 0x4483, 0xa7, 0xbf, 0xad
 DEFINE_GUID(IID_IActivateAudioInterfaceCompletionHandler, 0x41d949ab, 0x9862, 0x444a, 0x80, 0xf6, 0xc2, 0x61, 0x33, 0x4d, 0xa5, 0xeb);
 DEFINE_GUID(IID_IMMDeviceEnumerator, 0xa95664d2, 0x9614, 0x4f35, 0xa7, 0x46, 0xde, 0x8d, 0xb6, 0x36, 0x17, 0xe6);
 DEFINE_GUID(CLSID_MMDeviceEnumerator, 0xbcde0395, 0xe52f, 0x467c, 0x8e, 0x3d, 0xc4, 0x57, 0x92, 0x91, 0x69, 0x2e);
+DEFINE_GUID(IID_IAudioEndpointVolume, 0x5cdf2c82, 0x841e, 0x4546, 0x97, 0x22, 0x0c, 0xf7, 0x40, 0x78, 0x22, 0x9a);
 #endif
 
 /* MinGW headers omit the documented process-loopback activation blob. */
@@ -301,4 +303,77 @@ void hop_native_audio_close(hop_native_audio *a) {
     stop_playback(a);
     free(a);
     CoUninitialize();
+}
+
+static int open_default_endpoint_volume(IAudioEndpointVolume **out, int *need_uninit) {
+    HRESULT hr;
+    IMMDeviceEnumerator *enumerator = NULL;
+    IMMDevice *device = NULL;
+    *out = NULL;
+    *need_uninit = 0;
+    hr = CoInitializeEx(NULL, COINIT_MULTITHREADED);
+    if (SUCCEEDED(hr)) {
+        *need_uninit = 1;
+    } else if (hr != RPC_E_CHANGED_MODE) {
+        return 0;
+    }
+    hr = CoCreateInstance(&CLSID_MMDeviceEnumerator, NULL, CLSCTX_ALL,
+                          &IID_IMMDeviceEnumerator, (void **)&enumerator);
+    if (FAILED(hr) || !enumerator) goto fail;
+    hr = IMMDeviceEnumerator_GetDefaultAudioEndpoint(enumerator, eRender, eConsole, &device);
+    IMMDeviceEnumerator_Release(enumerator);
+    enumerator = NULL;
+    if (FAILED(hr) || !device) goto fail;
+    hr = IMMDevice_Activate(device, &IID_IAudioEndpointVolume, CLSCTX_ALL, NULL, (void **)out);
+    IMMDevice_Release(device);
+    device = NULL;
+    if (SUCCEEDED(hr) && *out) return 1;
+fail:
+    if (device) IMMDevice_Release(device);
+    if (enumerator) IMMDeviceEnumerator_Release(enumerator);
+    if (*need_uninit) {
+        CoUninitialize();
+        *need_uninit = 0;
+    }
+    return 0;
+}
+
+hop_sys_volume_state hop_native_sys_volume_get(void) {
+    hop_sys_volume_state st = {0, 0, 0};
+    IAudioEndpointVolume *ep = NULL;
+    int need_uninit = 0;
+    if (!open_default_endpoint_volume(&ep, &need_uninit)) return st;
+    float scalar = 0.0f;
+    BOOL muted = FALSE;
+    if (SUCCEEDED(IAudioEndpointVolume_GetMasterVolumeLevelScalar(ep, &scalar))) {
+        int pct = (int)(scalar * 100.0f + 0.5f);
+        if (pct < 0) pct = 0;
+        if (pct > 100) pct = 100;
+        st.supported = 1;
+        st.volume_pct = pct;
+    }
+    if (SUCCEEDED(IAudioEndpointVolume_GetMute(ep, &muted)))
+        st.muted = muted ? 1 : 0;
+    IAudioEndpointVolume_Release(ep);
+    if (need_uninit) CoUninitialize();
+    return st;
+}
+
+int hop_native_sys_volume_set(int volume_pct, int set_mute, int muted) {
+    IAudioEndpointVolume *ep = NULL;
+    int need_uninit = 0;
+    if (!open_default_endpoint_volume(&ep, &need_uninit)) return 0;
+    HRESULT hr;
+    if (set_mute) {
+        hr = IAudioEndpointVolume_SetMute(ep, muted ? TRUE : FALSE, NULL);
+    } else {
+        if (volume_pct < 0) volume_pct = 0;
+        if (volume_pct > 100) volume_pct = 100;
+        hr = IAudioEndpointVolume_SetMasterVolumeLevelScalar(ep, (float)volume_pct / 100.0f, NULL);
+        if (SUCCEEDED(hr) && volume_pct > 0)
+            (void)IAudioEndpointVolume_SetMute(ep, FALSE, NULL);
+    }
+    IAudioEndpointVolume_Release(ep);
+    if (need_uninit) CoUninitialize();
+    return SUCCEEDED(hr) ? 1 : 0;
 }

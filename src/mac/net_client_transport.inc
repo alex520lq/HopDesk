@@ -263,6 +263,53 @@ void net_apply_audio_mode(unsigned mode, int sync_peer, int persist) {
     }
 }
 
+void net_apply_audio_volume(int volume_pct, int persist) {
+    if (volume_pct < 0) volume_pct = 0;
+    if (volume_pct > 200) volume_pct = 200;
+    g_mac.cfg.audio_volume_pct = volume_pct;
+    hop_audio_set_volume(volume_pct);
+    if (persist && g_mac.config_path[0]) {
+        hop_config saved = g_mac.cfg;
+        (void)hop_config_load(&saved, g_mac.config_path);
+        saved.audio_volume_pct = volume_pct;
+        (void)hop_config_save_atomic(&saved, g_mac.config_path);
+    }
+}
+
+void net_send_sys_volume_report(void) {
+    hop_sys_volume_state st = hop_native_sys_volume_get();
+    hop_sys_volume_msg msg = {
+        .op = HOP_SYS_VOL_OP_REPORT,
+        .volume_pct = st.volume_pct,
+        .flags = (st.supported ? HOP_SYS_VOL_SUPPORTED : 0u) |
+                 (st.muted ? HOP_SYS_VOL_MUTED : 0u)
+    };
+    uint8_t payload[HOP_SYS_VOL_PAYLOAD_SIZE];
+    hop_sys_volume_encode(payload, &msg);
+    (void)net_send(HOP_MSG_AUDIO_VOLUME, payload, sizeof(payload));
+}
+
+void net_send_sys_volume_set(int volume_pct, int set_mute, int muted) {
+    if (volume_pct < 0) volume_pct = 0;
+    if (volume_pct > 100) volume_pct = 100;
+    hop_sys_volume_msg msg = {
+        .op = HOP_SYS_VOL_OP_SET,
+        .volume_pct = volume_pct,
+        .flags = (set_mute ? HOP_SYS_VOL_SET_MUTE : 0u) |
+                 (muted ? HOP_SYS_VOL_MUTED : 0u)
+    };
+    uint8_t payload[HOP_SYS_VOL_PAYLOAD_SIZE];
+    hop_sys_volume_encode(payload, &msg);
+    (void)net_send(HOP_MSG_AUDIO_VOLUME, payload, sizeof(payload));
+}
+
+void net_get_peer_sys_volume(int *known, int *supported, int *volume_pct, int *muted) {
+    if (known) *known = atomic_load_explicit(&s_peer_sys_vol_known, memory_order_acquire) != 0;
+    if (supported) *supported = atomic_load_explicit(&s_peer_sys_vol_supported, memory_order_acquire) != 0;
+    if (volume_pct) *volume_pct = atomic_load_explicit(&s_peer_sys_vol_pct, memory_order_acquire);
+    if (muted) *muted = atomic_load_explicit(&s_peer_sys_vol_muted, memory_order_acquire) != 0;
+}
+
 void net_apply_input_mode(unsigned mode, unsigned takeover_mask, int persist) {
     mode &= HOP_INPUT_MODES;
     atomic_store_explicit(&s_local_input_mode, mode, memory_order_release);
@@ -285,12 +332,21 @@ static void set_connected(int on) {
         atomic_store_explicit(&s_peer_caps_known, 0, memory_order_release);
         atomic_store_explicit(&s_peer_input_mode, 0, memory_order_release);
         atomic_store_explicit(&s_peer_audio_mode, 0, memory_order_release);
+        atomic_store_explicit(&s_peer_sys_vol_known, 0, memory_order_release);
+        atomic_store_explicit(&s_peer_sys_vol_supported, 0, memory_order_release);
+        atomic_store_explicit(&s_peer_sys_vol_pct, 0, memory_order_release);
+        atomic_store_explicit(&s_peer_sys_vol_muted, 0, memory_order_release);
         net_send_capabilities_ex(0u, sync_audio ? HOP_CAP_FLAG_AUDIO_SYNC : 0u);
+        net_send_sys_volume_report();
     } else {
         atomic_store_explicit(&s_audio_sync_on_connect, 0, memory_order_release);
         atomic_store_explicit(&s_peer_caps_known, 0, memory_order_release);
         atomic_store_explicit(&s_peer_input_mode, 0, memory_order_release);
         atomic_store_explicit(&s_peer_audio_mode, 0, memory_order_release);
+        atomic_store_explicit(&s_peer_sys_vol_known, 0, memory_order_release);
+        atomic_store_explicit(&s_peer_sys_vol_supported, 0, memory_order_release);
+        atomic_store_explicit(&s_peer_sys_vol_pct, 0, memory_order_release);
+        atomic_store_explicit(&s_peer_sys_vol_muted, 0, memory_order_release);
         pthread_mutex_lock(&s_lock);
         s_peer_name[0] = '\0';
         pthread_mutex_unlock(&s_lock);

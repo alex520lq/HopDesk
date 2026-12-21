@@ -27,6 +27,8 @@ int win_split_set_theme(int ui_theme);
 int win_split_set_lang(int ui_lang);
 int win_split_set_input_mode(unsigned input_mode);
 int win_split_set_audio_mode(unsigned audio_mode);
+int win_split_set_audio_volume(int volume_pct);
+int win_split_set_sys_volume(int remote, int volume_pct, int set_mute, int muted);
 int win_split_set_autostart(int enabled);
 int win_split_permission_action(int action);
 

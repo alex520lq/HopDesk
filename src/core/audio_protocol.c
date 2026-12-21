@@ -49,3 +49,39 @@ int hop_audio_read_header(const uint8_t in[HOP_AUDIO_HEADER_SIZE],
     *frames = n;
     return 1;
 }
+
+void hop_audio_scale_pcm(int16_t *pcm, unsigned samples, int volume_pct) {
+    if (!pcm || !samples) return;
+    if (volume_pct <= 0) {
+        memset(pcm, 0, (size_t)samples * sizeof(int16_t));
+        return;
+    }
+    if (volume_pct == 100) return;
+    if (volume_pct > 200) volume_pct = 200;
+    for (unsigned i = 0; i < samples; ++i) {
+        int32_t s = (int32_t)pcm[i] * volume_pct;
+        s = (s + (s >= 0 ? 50 : -50)) / 100;
+        if (s > 32767) s = 32767;
+        else if (s < -32768) s = -32768;
+        pcm[i] = (int16_t)s;
+    }
+}
+
+void hop_sys_volume_encode(uint8_t out[HOP_SYS_VOL_PAYLOAD_SIZE], const hop_sys_volume_msg *msg) {
+    int vol = msg ? msg->volume_pct : 0;
+    if (vol < 0) vol = 0;
+    if (vol > 100) vol = 100;
+    out[0] = (uint8_t)(msg ? msg->op : 0u);
+    out[1] = (uint8_t)vol;
+    out[2] = (uint8_t)(msg ? (msg->flags & 0x07u) : 0u);
+    out[3] = 0u;
+}
+
+int hop_sys_volume_decode(const uint8_t *payload, uint32_t len, hop_sys_volume_msg *out) {
+    if (!payload || !out || len < HOP_SYS_VOL_PAYLOAD_SIZE) return 0;
+    if (payload[0] > HOP_SYS_VOL_OP_QUERY || payload[1] > 100u) return 0;
+    out->op = payload[0];
+    out->volume_pct = (int)payload[1];
+    out->flags = payload[2] & 0x07u;
+    return 1;
+}

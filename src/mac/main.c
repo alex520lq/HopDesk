@@ -83,6 +83,7 @@ int mac_apply_hot_config(const hop_config *next) {
     if (next_input != prev_input)
         net_apply_input_mode(next_input, takeover, 0);
     hop_config runtime = g_mac.cfg;
+    hop_audio_set_volume(runtime.audio_volume_pct);
     int ok = hop_audio_set_mode(&runtime, runtime.audio_mode);
     if (next_audio != prev_audio)
         net_apply_audio_mode(next_audio, 1, 0);
@@ -207,6 +208,7 @@ int main(int argc, char **argv) {
     mac_check_input_permissions();
     clipboard_init();
     net_loop_run();
+    hop_audio_set_volume(g_mac.cfg.audio_volume_pct);
     if(!hop_audio_set_mode(&g_mac.cfg,g_mac.cfg.audio_mode))
         hop_log(HOP_LOG_WARN,"audio: unable to start configured audio mode %u",g_mac.cfg.audio_mode);
     hop_watchdog_end(startup_guard);

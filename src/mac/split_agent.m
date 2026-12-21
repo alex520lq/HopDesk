@@ -177,7 +177,7 @@ static void serve(int fd) {
     if (!io_full(fd, &header, sizeof(header), false, deadline) ||
         ntohl(header.version) != SPLIT_IPC_VERSION) return;
     uint32_t operation = ntohl(header.operation);
-    if (operation < SPLIT_IPC_STATUS || operation > SPLIT_IPC_UPDATE_ACTION) return;
+    if (operation < SPLIT_IPC_STATUS || operation > SPLIT_IPC_SYS_VOLUME_SET) return;
 
     if (operation == SPLIT_IPC_CONFIG_SAVE) {
         hop_config incoming;
@@ -215,7 +215,8 @@ static void serve(int fd) {
     bool has_query = (operation >= SPLIT_IPC_TASKS_GET && operation <= SPLIT_IPC_FILES_GET) ||
                      operation == SPLIT_IPC_RETRY_FILE || operation == SPLIT_IPC_CANCEL_TASK ||
                      operation == SPLIT_IPC_AUDIO_MODE_SET || operation == SPLIT_IPC_INPUT_MODE_SET ||
-                     operation == SPLIT_IPC_DISPLAY_ACTION || operation == SPLIT_IPC_UPDATE_ACTION;
+                     operation == SPLIT_IPC_DISPLAY_ACTION || operation == SPLIT_IPC_UPDATE_ACTION ||
+                     operation == SPLIT_IPC_AUDIO_VOLUME_SET || operation == SPLIT_IPC_SYS_VOLUME_SET;
     if (ntohl(header.payload_size) != (has_query ? sizeof(query) : 0)) {
         (void)reply(fd, &header, false, NULL, 0, NULL, 0, deadline);
         return;
@@ -225,6 +226,21 @@ static void serve(int fd) {
     case SPLIT_IPC_STATUS: {
         unsigned int connection = atomic_load(&s_connection);
         hop_audio_status audio = hop_audio_get_status();
+        hop_sys_volume_state local_sv = hop_native_sys_volume_get();
+        int peer_sv_known = 0, peer_sv_sup = 0, peer_sv_pct = 0, peer_sv_muted = 0;
+        net_get_peer_sys_volume(&peer_sv_known, &peer_sv_sup, &peer_sv_pct, &peer_sv_muted);
+        {
+            static int s_last_sv_init = 0, s_last_sv_sup = 0, s_last_sv_pct = 0, s_last_sv_muted = 0;
+            if ((connection & 1u) &&
+                (!s_last_sv_init || s_last_sv_sup != local_sv.supported ||
+                 s_last_sv_pct != local_sv.volume_pct || s_last_sv_muted != local_sv.muted)) {
+                s_last_sv_init = 1;
+                s_last_sv_sup = local_sv.supported;
+                s_last_sv_pct = local_sv.volume_pct;
+                s_last_sv_muted = local_sv.muted;
+                net_send_sys_volume_report();
+            }
+        }
         unsigned peer_input = 0, peer_audio = 0;
         int peer_known = 0;
         char peer_name[HOP_NAME_MAX] = {0};
@@ -249,7 +265,15 @@ static void serve(int fd) {
             .peer_caps_known = peer_known,
             .protocol_mismatch = net_protocol_mismatch(),
             .capture_active = mac_capture_active(),
-            .capture_needs_restart = mac_capture_needs_restart()
+            .capture_needs_restart = mac_capture_needs_restart(),
+            .audio_volume_pct = hop_audio_get_volume(),
+            .local_sys_vol_supported = local_sv.supported,
+            .local_sys_vol_pct = local_sv.volume_pct,
+            .local_sys_vol_muted = local_sv.muted,
+            .peer_sys_vol_known = peer_sv_known,
+            .peer_sys_vol_supported = peer_sv_sup,
+            .peer_sys_vol_pct = peer_sv_pct,
+            .peer_sys_vol_muted = peer_sv_muted
         };
         disp_switch_status(status.display_status, sizeof(status.display_status));
         snprintf(status.peer_name, sizeof(status.peer_name), "%s", peer_name);
@@ -314,6 +338,26 @@ static void serve(int fd) {
                 ? HOP_UPDATE_CHANNEL_DEV : HOP_UPDATE_CHANNEL_STABLE;
             mac_update_check(ch);
             result.result = 1;
+        }
+        (void)reply(fd, &header, true, &result, sizeof(result), NULL, 0, deadline);
+        return;
+    }
+    case SPLIT_IPC_AUDIO_VOLUME_SET: {
+        split_ipc_result result = {1};
+        net_apply_audio_volume(query.index, 1);
+        (void)reply(fd, &header, true, &result, sizeof(result), NULL, 0, deadline);
+        return;
+    }
+    case SPLIT_IPC_SYS_VOLUME_SET: {
+        split_ipc_result result = {1};
+        int remote = query.direction != 0;
+        int set_mute = query.state != 0;
+        int muted = query.newest != 0;
+        if (remote) {
+            net_send_sys_volume_set(query.index, set_mute, muted);
+        } else {
+            result.result = hop_native_sys_volume_set(query.index, set_mute, muted);
+            net_send_sys_volume_report();
         }
         (void)reply(fd, &header, true, &result, sizeof(result), NULL, 0, deadline);
         return;

@@ -34,6 +34,10 @@ void net_send_capabilities(unsigned takeover_mask);
 void net_send_capabilities_ex(unsigned takeover_mask, unsigned flags);
 void net_apply_input_mode(unsigned mode, unsigned takeover_mask, int persist);
 void net_apply_audio_mode(unsigned mode, int sync_peer, int persist);
+void net_apply_audio_volume(int volume_pct, int persist);
+void net_send_sys_volume_report(void);
+void net_send_sys_volume_set(int volume_pct, int set_mute, int muted);
+void net_get_peer_sys_volume(int *known, int *supported, int *volume_pct, int *muted);
 unsigned net_get_input_mode(void);
 void net_get_peer_capabilities(unsigned *peer_input, unsigned *peer_audio, int *known,
                                char *peer_name, size_t peer_name_cap);

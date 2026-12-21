@@ -11,7 +11,7 @@
 #include "../core/update_controller.h"
 #include "xfer.h"
 
-#define SPLIT_IPC_VERSION 9u
+#define SPLIT_IPC_VERSION 10u
 #define SPLIT_IPC_ERROR 0x80000000u
 #define SPLIT_IPC_TIMEOUT_MS 200u
 #define SPLIT_IPC_MAX_PAYLOAD (16u * 1024u * 1024u)
@@ -28,9 +28,14 @@ typedef struct {
     hop_update_snapshot update;
     /* v9: event tap state so the UI can tell "granted" from "working". */
     int32_t capture_active, capture_needs_restart;
+    /* v10: audio stream volume + local/peer system volume telemetry. */
+    int32_t audio_volume_pct;
+    int32_t local_sys_vol_supported, local_sys_vol_pct, local_sys_vol_muted;
+    int32_t peer_sys_vol_known, peer_sys_vol_supported, peer_sys_vol_pct, peer_sys_vol_muted;
 } split_ipc_status;
-/* v8 agents send the same layout without the v9 tail. */
+/* v8/v9 agents send the same layout without newer tails. */
 #define SPLIT_IPC_STATUS_V8_SIZE offsetof(split_ipc_status, capture_active)
+#define SPLIT_IPC_STATUS_V9_SIZE offsetof(split_ipc_status, audio_volume_pct)
 typedef struct {
     uint64_t id;
     int32_t capacity, direction, state, newest, index;
@@ -73,7 +78,9 @@ typedef enum {
     SPLIT_IPC_CONFIG_SAVE,
     SPLIT_IPC_CONFIG_RELOAD,
     SPLIT_IPC_DISPLAY_ACTION,
-    SPLIT_IPC_UPDATE_ACTION
+    SPLIT_IPC_UPDATE_ACTION,
+    SPLIT_IPC_AUDIO_VOLUME_SET,
+    SPLIT_IPC_SYS_VOLUME_SET
 } split_ipc_operation;
 
 /* The fixed-size header is in network byte order. Payloads are native structs

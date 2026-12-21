@@ -118,6 +118,38 @@ static void check_protocol(void) {
     CHECK(rate == 192000 && frames == HOP_AUDIO_FRAMES);
     hop_audio_header(wire, 48000, HOP_AUDIO_FRAMES + 1);
     CHECK(!hop_audio_read_header(wire, &rate, &frames));
+
+    /* PCM gain scaling: 0% mute, 50% attenuate, 100% identity, 200% clamp */
+    {
+        int16_t s[4] = {1000, -1000, 20000, -25000};
+        hop_audio_scale_pcm(s, 4, 100);
+        CHECK(s[0] == 1000 && s[1] == -1000 && s[2] == 20000 && s[3] == -25000);
+        hop_audio_scale_pcm(s, 4, 50);
+        CHECK(s[0] == 500 && s[1] == -500 && s[2] == 10000 && s[3] == -12500);
+        hop_audio_scale_pcm(s, 4, 200);
+        CHECK(s[0] == 1000 && s[1] == -1000 && s[2] == 20000 && s[3] == -25000);
+        hop_audio_scale_pcm(s, 4, 200);
+        CHECK(s[0] == 2000 && s[1] == -2000 && s[2] == 32767 && s[3] == -32768);
+        hop_audio_scale_pcm(s, 4, 0);
+        CHECK(s[0] == 0 && s[1] == 0 && s[2] == 0 && s[3] == 0);
+    }
+
+    /* System volume control message encode/decode and bounds rejection */
+    {
+        uint8_t payload[HOP_SYS_VOL_PAYLOAD_SIZE];
+        hop_sys_volume_msg in = {HOP_SYS_VOL_OP_REPORT, 65, HOP_SYS_VOL_SUPPORTED | HOP_SYS_VOL_MUTED};
+        hop_sys_volume_msg out = {0};
+        hop_sys_volume_encode(payload, &in);
+        CHECK(hop_sys_volume_decode(payload, sizeof(payload), &out));
+        CHECK(out.op == HOP_SYS_VOL_OP_REPORT && out.volume_pct == 65 &&
+              out.flags == (HOP_SYS_VOL_SUPPORTED | HOP_SYS_VOL_MUTED));
+        payload[1] = 101;
+        CHECK(!hop_sys_volume_decode(payload, sizeof(payload), &out));
+        payload[1] = 50;
+        payload[0] = 9;
+        CHECK(!hop_sys_volume_decode(payload, sizeof(payload), &out));
+        CHECK(!hop_sys_volume_decode(payload, 3, &out));
+    }
     hop_audio_header(wire, 7999, 1);
     CHECK(!hop_audio_read_header(wire, &rate, &frames));
     hop_audio_header(wire, 0, 0);

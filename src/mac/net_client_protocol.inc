@@ -99,6 +99,25 @@ static void dispatch_message(void *user, uint8_t type, const uint8_t *p, uint32_
             }
             break;
         }
+        case HOP_MSG_AUDIO_VOLUME: {
+            hop_sys_volume_msg msg;
+            if (hop_sys_volume_decode(p, len, &msg)) {
+                if (msg.op == HOP_SYS_VOL_OP_REPORT) {
+                    atomic_store(&s_peer_sys_vol_supported, (msg.flags & HOP_SYS_VOL_SUPPORTED) != 0);
+                    atomic_store(&s_peer_sys_vol_pct, msg.volume_pct);
+                    atomic_store(&s_peer_sys_vol_muted, (msg.flags & HOP_SYS_VOL_MUTED) != 0);
+                    atomic_store(&s_peer_sys_vol_known, 1);
+                } else if (msg.op == HOP_SYS_VOL_OP_SET) {
+                    (void)hop_native_sys_volume_set(msg.volume_pct,
+                                                    (msg.flags & HOP_SYS_VOL_SET_MUTE) != 0,
+                                                    (msg.flags & HOP_SYS_VOL_MUTED) != 0);
+                    net_send_sys_volume_report();
+                } else if (msg.op == HOP_SYS_VOL_OP_QUERY) {
+                    net_send_sys_volume_report();
+                }
+            }
+            break;
+        }
         case HOP_MSG_EDGE_LEAVE:
             if (len >= 1 && (local_input & HOP_INPUT_MOUSE)) {
                 dispatch_async(dispatch_get_main_queue(),^{mac_capture_return();});

@@ -41,6 +41,10 @@ typedef struct {
     unsigned       peer_input_mode; /* 对端当前提供的键鼠能力 */
     unsigned       peer_audio_mode; /* 对端当前配置的声音能力 */
     int            peer_capabilities_known;
+    int            peer_sys_vol_known;
+    int            peer_sys_vol_supported;
+    int            peer_sys_vol_pct;
+    int            peer_sys_vol_muted;
     char           config_path[1024]; /* UTF-8 canonical config path */
     char           log_path[1024];    /* UTF-8 active log path */
 } win_app;
@@ -51,6 +55,9 @@ void win_send_capabilities(unsigned takeover_mask);
 void win_send_capabilities_ex(unsigned takeover_mask, unsigned flags);
 void win_apply_input_mode(unsigned mode, unsigned takeover_mask, int persist);
 void win_apply_audio_mode(unsigned mode, int sync_peer, int persist);
+void win_apply_audio_volume(int volume_pct, int persist);
+void win_send_sys_volume_report(void);
+void win_send_sys_volume_set(int volume_pct, int set_mute, int muted);
 int  win_apply_hot_config(const hop_config *next);
 
 /* mouse_capture.c */

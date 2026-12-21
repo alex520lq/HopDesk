@@ -211,6 +211,14 @@ static void snapshot_model(hopdesk_ui_model *model,
             s_ui_config.audio_mode = audio.requested & HOP_AUDIO_MODES;
             model->config.audio_mode = s_ui_config.audio_mode;
         }
+        split_ui_get_volume_state(&model->audio_volume_pct,
+            &model->local_sys_vol_supported, &model->local_sys_vol_pct, &model->local_sys_vol_muted,
+            &model->peer_sys_vol_known, &model->peer_sys_vol_supported,
+            &model->peer_sys_vol_pct, &model->peer_sys_vol_muted);
+        if (!split_ui_is_active() || split_ui_agent_connected()) {
+            s_ui_config.audio_volume_pct = model->audio_volume_pct;
+            model->config.audio_volume_pct = model->audio_volume_pct;
+        }
     }
 
     if (split_ui_get_transfer_state(&state)) {
@@ -336,6 +344,19 @@ static void set_input_mode(unsigned input_mode) {
 static void set_audio_mode(unsigned audio_mode) {
     s_ui_config.audio_mode = audio_mode & HOP_AUDIO_MODES;
     (void)split_ui_set_audio_mode(s_ui_config.audio_mode);
+    hopdesk_ui_refresh();
+}
+
+static void set_audio_volume(int volume_pct) {
+    if (volume_pct < 0) volume_pct = 0;
+    if (volume_pct > 200) volume_pct = 200;
+    s_ui_config.audio_volume_pct = volume_pct;
+    (void)split_ui_set_audio_volume(volume_pct);
+    hopdesk_ui_refresh();
+}
+
+static void set_sys_volume(int remote, int volume_pct, int set_mute, int muted) {
+    (void)split_ui_set_sys_volume(remote, volume_pct, set_mute, muted);
     hopdesk_ui_refresh();
 }
 
@@ -531,6 +552,8 @@ static const hopdesk_ui_ops k_ui_ops = {
     apply_lang,
     set_input_mode,
     set_audio_mode,
+    set_audio_volume,
+    set_sys_volume,
     set_autostart,
     permission_action
 };

@@ -1,6 +1,7 @@
 /* Production macOS dispatch with platform effects doubled. Scheduling itself is
  * not tested here; main-queue blocks are made synchronous by the extractor. */
 #include "hop.h"
+#include "audio_protocol.h"
 #include <assert.h>
 #include <stdlib.h>
 #include <string.h>
@@ -11,6 +12,9 @@ static int s_authed,s_rejected,s_manual_disconnect,connected,injected,returned,c
 static int clip_offer_received,clip_offer_clear_received,clip_paste_request_received,clip_paste_failed_received;
 static unsigned s_local_input_mode,s_peer_input_mode,s_peer_audio_mode;
 static int s_peer_caps_known,s_protocol_mismatch,s_audio_sync_on_connect,s_lock;
+static int s_peer_sys_vol_known,s_peer_sys_vol_supported,s_peer_sys_vol_pct,s_peer_sys_vol_muted;
+static int hop_native_sys_volume_set(int volume_pct,int set_mute,int muted){(void)volume_pct;(void)set_mute;(void)muted;return 1;}
+static void net_send_sys_volume_report(void){}
 static char s_peer_name[HOP_NAME_MAX];
 #define atomic_load(p) (*(p))
 #define atomic_store(p, v) (*(p) = (v))

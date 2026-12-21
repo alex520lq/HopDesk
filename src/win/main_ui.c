@@ -156,6 +156,17 @@ static void set_audio_mode(unsigned audio_mode) {
     (void)win_split_set_audio_mode(s_ui_config.audio_mode);
     s_last_snapshot = 0;
 }
+static void set_audio_volume(int volume_pct) {
+    if (volume_pct < 0) volume_pct = 0;
+    if (volume_pct > 200) volume_pct = 200;
+    s_ui_config.audio_volume_pct = volume_pct;
+    (void)win_split_set_audio_volume(volume_pct);
+    s_last_snapshot = 0;
+}
+static void set_sys_volume(int remote, int volume_pct, int set_mute, int muted) {
+    (void)win_split_set_sys_volume(remote, volume_pct, set_mute, muted);
+    s_last_snapshot = 0;
+}
 static int set_autostart(int enabled) {
     int ok = win_split_set_autostart(enabled);
     s_last_snapshot = 0;
@@ -309,6 +320,8 @@ static const hopdesk_ui_ops k_ui_ops = {
     apply_lang,
     set_input_mode,
     set_audio_mode,
+    set_audio_volume,
+    set_sys_volume,
     set_autostart,
     permission_action
 };

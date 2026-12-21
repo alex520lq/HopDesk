@@ -51,6 +51,7 @@ typedef enum {
     HOP_MSG_PING         = 3,
     HOP_MSG_PONG         = 4,
     HOP_MSG_CAPABILITIES = 5,   /* 双向: local_input(1) + takeover_mask(1) + local_audio(1) + flags(1) */
+    HOP_MSG_AUDIO_VOLUME = 6,   /* 双向: op(1) + volume_pct(1) + flags(1) + reserved(1) */
 
     HOP_MSG_MOUSE_MOVE   = 10,  /* S -> C: dx,dy (int16 x2)        */
     HOP_MSG_MOUSE_BUTTON = 11,  /* S -> C: button(uint8),down(uint8),click_count(uint8, optional) */
@@ -338,6 +339,7 @@ typedef struct {
     int      audio_keepalive_ms;
     int      audio_peer_timeout_ms;
     int      audio_send_limit_ms;
+    int      audio_volume_pct;     /* HopDesk 音频流音量（%），0-200，0=静音，默认 100 */
 
     /* ---- 剪贴板策略 ---- */
     int      clip_text;            /* 允许文本剪贴板同步（0/1） */
